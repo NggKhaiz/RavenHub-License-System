@@ -1,0 +1,238 @@
+// server.cjs — ravenhubz License Server v2
+// Tối ưu cho Render / Railway / bất kỳ free Node.js hosting nào + Turso DB
+'use strict';
+const express = require('express');
+const path    = require('path');
+const fs      = require('fs');
+const crypto  = require('crypto');
+const db      = require('./db.cjs');
+const { signPayload, getPublicKeyPem, ensureKeys } = require('./crypto-keys.cjs');
+
+const PORT              = process.env.PORT || 4170;
+const OFFLINE_GRACE_H   = parseInt(process.env.OFFLINE_GRACE_HOURS || '72', 10);
+const SELF_RESET_LIMIT  = parseInt(process.env.SELF_RESET_LIMIT    || '2',  10);
+const CLEANUP_INTERVAL  = parseInt(process.env.CLEANUP_INTERVAL_MS || String(6 * 3600000), 10); // 6h default
+const SELF_PING_URL     = process.env.SELF_PING_URL || ''; // vd: https://myapp.onrender.com/api/v1/health
+
+// ── Admin secret ────────────────────────────────────────────────
+const ADMIN_SECRET = (() => {
+  if (process.env.ADMIN_SECRET) return process.env.ADMIN_SECRET;
+  const f = path.join(__dirname, 'admin-secret.local');
+  if (fs.existsSync(f)) return fs.readFileSync(f, 'utf8').trim();
+  const s = crypto.randomBytes(24).toString('base64url');
+  fs.writeFileSync(f, s, { mode: 0o600 });
+  console.warn('\n⚠️  ADMIN_SECRET chưa được set — đã tạo tự động, lưu vào admin-secret.local');
+  console.warn('⚠️  Trên hosting THẬT: set ADMIN_SECRET env var thay vì dùng file này.\n');
+  return s;
+})();
+
+// ── Auth middleware ──────────────────────────────────────────────
+function requireAdmin(req, res, next) {
+  const got = req.get('x-admin-secret') || '';
+  if (!got || got.length !== ADMIN_SECRET.length) return res.status(401).json({ error: 'unauthorized' });
+  const ok = crypto.timingSafeEqual(Buffer.from(got), Buffer.from(ADMIN_SECRET));
+  if (!ok) return res.status(401).json({ error: 'unauthorized' });
+  next();
+}
+
+// ── Rate limiter ─────────────────────────────────────────────────
+const buckets = new Map();
+function rateLimit(max, windowMs) {
+  return (req, res, next) => {
+    const ip  = req.ip || 'unknown';
+    const now = Date.now();
+    let b = buckets.get(ip);
+    if (!b || now - b.start > windowMs) { b = { start: now, count: 0 }; buckets.set(ip, b); }
+    if (++b.count > max) return res.status(429).json({ error: 'rate_limited' });
+    next();
+  };
+}
+setInterval(() => { const t = Date.now(); buckets.forEach((v, k) => { if (t - v.start > 300000) buckets.delete(k); }); }, 300000);
+
+// ── Token ────────────────────────────────────────────────────────
+function issueToken(toolId, hwid) {
+  const now = Date.now();
+  return signPayload({ toolId, hwid, iat: now, exp: now + OFFLINE_GRACE_H * 3600000 });
+}
+
+// ── Helpers ──────────────────────────────────────────────────────
+async function resolveKeyOrFail(rawKey, res) {
+  const row = await db.findKeyByRaw(rawKey);
+  if (!row) { res.status(404).json({ valid: false, reason: 'key_not_found' }); return null; }
+  return row;
+}
+
+const app = express();
+app.set('trust proxy', 1);
+app.use(express.json({ limit: '16kb' }));
+
+// ═══════════════════════════════ HEALTH ═══════════════════════════
+app.get('/api/v1/health', (_req, res) => res.json({ ok: true, ts: Date.now() }));
+app.get('/api/v1/public-key', (_req, res) => res.type('text/plain').send(getPublicKeyPem()));
+
+// ═══════════════════════════════ CLIENT API ═══════════════════════
+
+app.post('/api/v1/activate', rateLimit(20, 60000), async (req, res) => {
+  try {
+    const { licenseKey, hwid, toolId } = req.body || {};
+    if (!licenseKey || !hwid || !toolId) return res.status(400).json({ valid: false, reason: 'missing_fields' });
+
+    const row = await resolveKeyOrFail(licenseKey, res);
+    if (!row) return;
+    if (row.tool_id !== toolId) return res.status(403).json({ valid: false, reason: 'wrong_tool' });
+    if (row.status !== 'active') return res.status(403).json({ valid: false, reason: 'revoked' });
+    if (row.expires_at && Date.now() > Number(row.expires_at)) return res.status(403).json({ valid: false, reason: 'expired' });
+
+    const acts = await db.getActivations(row.id);
+    const alreadyBound = acts.some(a => a.hwid === hwid);
+    if (!alreadyBound && acts.length >= Number(row.max_activations)) {
+      return res.status(403).json({ valid: false, reason: 'max_activations_reached', maxActivations: row.max_activations });
+    }
+    await db.recordActivation(row.id, hwid);
+    res.json({ valid: true, token: issueToken(toolId, hwid), offlineGraceHours: OFFLINE_GRACE_H });
+  } catch (e) { console.error('/activate error:', e); res.status(500).json({ valid: false, reason: 'server_error' }); }
+});
+
+app.post('/api/v1/validate', rateLimit(60, 60000), async (req, res) => {
+  try {
+    const { licenseKey, hwid, toolId } = req.body || {};
+    if (!licenseKey || !hwid || !toolId) return res.status(400).json({ valid: false, reason: 'missing_fields' });
+
+    const row = await resolveKeyOrFail(licenseKey, res);
+    if (!row) return;
+    if (row.tool_id !== toolId) return res.status(403).json({ valid: false, reason: 'wrong_tool' });
+    if (row.status !== 'active') return res.status(403).json({ valid: false, reason: 'revoked' });
+    if (row.expires_at && Date.now() > Number(row.expires_at)) return res.status(403).json({ valid: false, reason: 'expired' });
+
+    const acts = await db.getActivations(row.id);
+    if (!acts.some(a => a.hwid === hwid)) return res.status(403).json({ valid: false, reason: 'hwid_not_authorized' });
+
+    await db.recordActivation(row.id, hwid);
+    res.json({ valid: true, token: issueToken(toolId, hwid), offlineGraceHours: OFFLINE_GRACE_H });
+  } catch (e) { console.error('/validate error:', e); res.status(500).json({ valid: false, reason: 'server_error' }); }
+});
+
+app.post('/api/v1/reset-hwid', rateLimit(10, 60000), async (req, res) => {
+  try {
+    const { licenseKey, oldHwid, newHwid, toolId } = req.body || {};
+    if (!licenseKey || !oldHwid || !newHwid || !toolId) return res.status(400).json({ ok: false, reason: 'missing_fields' });
+
+    const row = await db.findKeyByRaw(licenseKey);
+    if (!row || row.tool_id !== toolId || row.status !== 'active') return res.status(403).json({ ok: false, reason: 'invalid_key' });
+
+    const acts = await db.getActivations(row.id);
+    if (!acts.some(a => a.hwid === oldHwid)) return res.status(403).json({ ok: false, reason: 'old_hwid_not_bound' });
+
+    const now = Date.now();
+    const resetInWindow = Number(row.reset_count) || 0;
+    const windowStart = Number(row.reset_window_start) || 0;
+    if (resetInWindow >= SELF_RESET_LIMIT && now - windowStart < 30 * 86400000) {
+      return res.status(429).json({ ok: false, reason: 'reset_limit_reached', limit: SELF_RESET_LIMIT });
+    }
+    await db.removeActivation(row.id, oldHwid);
+    await db.recordActivation(row.id, newHwid);
+    await db.incrementResetCount(row.id);
+    res.json({ ok: true });
+  } catch (e) { console.error('/reset-hwid error:', e); res.status(500).json({ ok: false, reason: 'server_error' }); }
+});
+
+// ═══════════════════════════════ ADMIN API ════════════════════════
+
+app.post('/admin/keys', requireAdmin, async (req, res) => {
+  try {
+    const { customerName, toolId, maxActivations, expiresInDays } = req.body || {};
+    if (!toolId) return res.status(400).json({ error: 'toolId required' });
+    const result = await db.createKey({ customerName, toolId, maxActivations: maxActivations || 1, expiresInDays: expiresInDays || null });
+    res.json(result);
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.get('/admin/keys', requireAdmin, async (req, res) => {
+  try {
+    const keys = await db.listKeys();
+    // Gắn thêm số activations cho mỗi key
+    const withActs = await Promise.all(keys.map(async k => ({
+      ...k, activationCount: (await db.getActivations(k.id)).length,
+    })));
+    res.json(withActs);
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/admin/keys/revoke',   requireAdmin, async (req, res) => {
+  try { res.json({ ok: await db.setStatus(req.body?.licenseKey, 'revoked') }); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/admin/keys/unrevoke', requireAdmin, async (req, res) => {
+  try { res.json({ ok: await db.setStatus(req.body?.licenseKey, 'active') }); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/admin/keys/reset-hwid', requireAdmin, async (req, res) => {
+  try {
+    const { licenseKey, hwid } = req.body || {};
+    const row = await db.findKeyByRaw(licenseKey);
+    if (!row) return res.status(404).json({ ok: false, reason: 'key_not_found' });
+    res.json({ ok: await db.removeActivation(row.id, hwid) });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.get('/admin/keys/:key/activations', requireAdmin, async (req, res) => {
+  try {
+    const row = await db.findKeyByRaw(req.params.key);
+    if (!row) return res.status(404).json({ error: 'key_not_found' });
+    res.json(await db.getActivations(row.id));
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.get('/admin/stats', requireAdmin, async (req, res) => {
+  try { res.json(await db.getStats()); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/admin/cleanup', requireAdmin, async (req, res) => {
+  try { res.json({ deleted: await db.cleanupExpiredActivations() }); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// ═══════════════════════════════ WEB DASHBOARD ════════════════════
+const DASHBOARD_HTML = fs.readFileSync(path.join(__dirname, 'dashboard.html'), 'utf8');
+
+app.get('/admin/dashboard', (req, res) => {
+  // Inject admin secret hint vào dashboard (chỉ khi local dev — trên production KHÔNG set SHOW_SECRET)
+  const hint = process.env.NODE_ENV !== 'production' && process.env.ADMIN_SECRET ? '' : '';
+  res.type('html').send(DASHBOARD_HTML.replace('{{HINT}}', hint));
+});
+
+// ═══════════════════════════════ STARTUP ══════════════════════════
+async function start() {
+  ensureKeys();
+
+  await db.initDb();
+  console.log('✅ Database connected');
+
+  // Auto-cleanup định kỳ
+  setInterval(async () => {
+    try {
+      const n = await db.cleanupExpiredActivations();
+      if (n > 0) console.log(`[cleanup] Deleted ${n} expired activations`);
+    } catch (e) { console.error('[cleanup] error:', e.message); }
+  }, CLEANUP_INTERVAL);
+
+  // Self-ping để tránh sleep trên Render free tier
+  // Set SELF_PING_URL=https://your-app.onrender.com/api/v1/health trong env
+  if (SELF_PING_URL) {
+    const transport = SELF_PING_URL.startsWith('https') ? require('https') : require('http');
+    setInterval(() => {
+      transport.get(SELF_PING_URL, (r) => r.resume()).on('error', () => {});
+    }, 14 * 60000); // mỗi 14 phút — dưới ngưỡng sleep 15p của Render free
+    console.log(`✅ Self-ping enabled → ${SELF_PING_URL}`);
+  }
+
+  app.listen(PORT, () => {
+    console.log(`\nravenhubz license server v2 → http://localhost:${PORT}`);
+    console.log(`Dashboard → http://localhost:${PORT}/admin/dashboard\n`);
+  });
+}
+
+start().catch(e => { console.error('💥 Startup failed:', e); process.exit(1); });

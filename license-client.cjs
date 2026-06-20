@@ -1,0 +1,181 @@
+// license-client.cjs — ravenhubz License Client
+// Embed this into any tool built by universal_builder. Call protect() once at startup.
+//
+// Design:
+//  - Fast path: verify cached Ed25519-signed token LOCALLY (no network, no blocking) on every start.
+//  - Background: refresh token against the license server periodically; never blocks the app.
+//  - Offline grace: if server unreachable, cached token (signed by server, can't be forged
+//    without the server's private key) keeps working until its built-in expiry.
+//  - Revocation: next successful server contact after an admin revoke will fail validation,
+//    cached token is deleted, and the app exits with a clear message — no silent kill,
+//    no infinite loop, no anti-debug tricks.
+'use strict';
+const crypto = require('crypto');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const https = require('https');
+const http = require('http');
+
+// ═══════════════════════════════════════════════════════════════════
+// Copyright banner — intentionally left in cleartext as a function call
+// even after minify/obfuscate, so attribution survives the build pipeline.
+// ═══════════════════════════════════════════════════════════════════
+function printBanner(toolId) {
+  console.log(`\x1b[36m─────────────────────────────────────────────\x1b[0m`);
+  console.log(`\x1b[36m  ${toolId} — © ravenhubz\x1b[0m`);
+  console.log(`\x1b[36m  Telegram: t.me/REPLACE_ME\x1b[0m`);
+  console.log(`\x1b[36m─────────────────────────────────────────────\x1b[0m`);
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// HWID — stable machine fingerprint, no PII, no admin rights needed.
+// ═══════════════════════════════════════════════════════════════════
+function getHWID() {
+  const parts = [
+    os.platform(), os.arch(), os.hostname(),
+    (os.cpus()[0] || {}).model || '',
+    os.totalmem().toString(),
+  ];
+  return crypto.createHash('sha256').update(parts.join('|')).digest('hex').slice(0, 32);
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// Local token storage — one signed token per machine/tool.
+// ═══════════════════════════════════════════════════════════════════
+function tokenPath(toolId) {
+  const dir = path.join(os.homedir(), '.config', 'ravenhubz-license');
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  return path.join(dir, `${toolId}.token`);
+}
+function saveToken(toolId, token) {
+  try { fs.writeFileSync(tokenPath(toolId), token, { mode: 0o600 }); } catch (e) {}
+}
+function loadToken(toolId) {
+  try { return fs.readFileSync(tokenPath(toolId), 'utf8'); } catch (e) { return null; }
+}
+function deleteToken(toolId) {
+  try { fs.unlinkSync(tokenPath(toolId)); } catch (e) {}
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// Token verification — pure local crypto, no network needed.
+// ═══════════════════════════════════════════════════════════════════
+function verifyToken(token, publicKeyPem, expectedToolId, expectedHwid) {
+  if (!token || typeof token !== 'string' || !token.includes('.')) return { ok: false, reason: 'malformed' };
+  const [payloadB64, sigB64] = token.split('.');
+  let payload;
+  try { payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8')); }
+  catch (e) { return { ok: false, reason: 'malformed_payload' }; }
+
+  let sigOk = false;
+  try {
+    const pub = crypto.createPublicKey(publicKeyPem);
+    sigOk = crypto.verify(null, Buffer.from(payloadB64), pub, Buffer.from(sigB64, 'base64url'));
+  } catch (e) { return { ok: false, reason: 'verify_error' }; }
+  if (!sigOk) return { ok: false, reason: 'bad_signature' };
+
+  if (payload.toolId !== expectedToolId) return { ok: false, reason: 'wrong_tool' };
+  if (payload.hwid !== expectedHwid) return { ok: false, reason: 'wrong_machine' };
+  if (Date.now() > payload.exp) return { ok: false, reason: 'expired' };
+  return { ok: true, payload };
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// Network calls — short timeout, never throws, used as background sync.
+// ═══════════════════════════════════════════════════════════════════
+function postJSON(serverUrl, urlPath, body, timeoutMs = 6000) {
+  return new Promise((resolve) => {
+    let u;
+    try { u = new URL(urlPath, serverUrl); } catch (e) { return resolve({ ok: false, error: 'bad_url' }); }
+    const transport = u.protocol === 'https:' ? https : http;
+    const data = Buffer.from(JSON.stringify(body));
+    const req = transport.request(u, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'content-length': data.length },
+      timeout: timeoutMs,
+    }, (res) => {
+      let chunks = '';
+      res.on('data', c => chunks += c);
+      res.on('end', () => {
+        try { resolve({ ok: true, status: res.statusCode, body: JSON.parse(chunks) }); }
+        catch (e) { resolve({ ok: false, error: 'bad_response' }); }
+      });
+    });
+    req.on('error', () => resolve({ ok: false, error: 'network' }));
+    req.on('timeout', () => { req.destroy(); resolve({ ok: false, error: 'timeout' }); });
+    req.write(data);
+    req.end();
+  });
+}
+
+async function syncWithServer(serverUrl, toolId, licenseKey, hwid) {
+  // try validate first (already-bound machine); fall back to activate (first run / fresh slot)
+  let res = await postJSON(serverUrl, '/api/v1/validate', { licenseKey, hwid, toolId });
+  if (res.ok && res.body && res.body.valid) return res.body;
+  res = await postJSON(serverUrl, '/api/v1/activate', { licenseKey, hwid, toolId });
+  if (res.ok && res.body) return res.body;
+  return { valid: false, reason: 'unreachable' };
+}
+
+const REASON_MESSAGES = {
+  revoked: 'License đã bị thu hồi. Liên hệ ravenhubz (Telegram: t.me/REPLACE_ME) để gia hạn.',
+  expired: 'License đã hết hạn. Liên hệ ravenhubz để gia hạn.',
+  hwid_not_authorized: 'License này đã gắn với máy khác. Liên hệ ravenhubz để reset HWID.',
+  max_activations_reached: 'License đã đạt giới hạn số máy kích hoạt.',
+  key_not_found: 'License key không hợp lệ.',
+  wrong_tool: 'License key không dùng được cho tool này.',
+};
+
+/**
+ * Call once at the top of your built tool.
+ * @param {Object} opts
+ * @param {string} opts.serverUrl   - e.g. 'https://license.yourdomain.com'
+ * @param {string} opts.toolId      - matches toolId used when the key was created
+ * @param {string} opts.licenseKey  - the RVHZ-XXXX-... key
+ * @param {string} opts.publicKeyPem - server's Ed25519 public key (GET /api/v1/public-key once, embed at build time)
+ * @param {number} [opts.refreshIntervalMs] - background re-sync interval (default 1h)
+ */
+async function protect(opts) {
+  const { serverUrl, toolId, licenseKey, publicKeyPem, refreshIntervalMs = 3600000 } = opts;
+  printBanner(toolId);
+  const hwid = getHWID();
+
+  // Security-first: ALWAYS try the server before letting the app proceed.
+  // Cached token is only a fallback for when the server is genuinely unreachable —
+  // never used to skip an authoritative "revoked/expired" answer.
+  const result = await syncWithServer(serverUrl, toolId, licenseKey, hwid);
+
+  if (result.valid) {
+    saveToken(toolId, result.token);
+  } else if (result.reason === 'unreachable') {
+    const cached = loadToken(toolId);
+    const cachedCheck = cached ? verifyToken(cached, publicKeyPem, toolId, hwid) : { ok: false };
+    if (!cachedCheck.ok) {
+      console.error(`\x1b[91m[LICENSE] Không thể kết nối server license và không có cache hợp lệ. Vui lòng kiểm tra mạng.\x1b[0m`);
+      process.exit(1);
+    }
+    console.warn(`\x1b[93m[LICENSE] Server không phản hồi — chạy offline bằng token đã lưu (còn hạn tới ${new Date(cachedCheck.payload.exp).toLocaleString()}).\x1b[0m`);
+  } else {
+    console.error(`\x1b[91m[LICENSE] ${REASON_MESSAGES[result.reason] || 'License không hợp lệ (' + result.reason + ').'}\x1b[0m`);
+    deleteToken(toolId);
+    process.exit(1);
+  }
+
+  // 2. Background refresh — never blocks the app's own startup or runtime.
+  const doBackgroundSync = async () => {
+    const result = await syncWithServer(serverUrl, toolId, licenseKey, hwid);
+    if (result.valid) { saveToken(toolId, result.token); return; }
+    if (result.reason === 'unreachable') return; // offline grace: keep using cached token
+    // Server explicitly says no (revoked/expired/hwid mismatch) — stop now.
+    console.error(`\x1b[91m[LICENSE] ${REASON_MESSAGES[result.reason] || 'License không còn hợp lệ.'}\x1b[0m`);
+    deleteToken(toolId);
+    process.exit(1);
+  };
+  // For long-running processes: periodically re-check so a revoke takes effect
+  // without waiting for the next restart.
+  const timer = setInterval(doBackgroundSync, refreshIntervalMs);
+  timer.unref(); // don't keep process alive just for this timer
+}
+
+module.exports = { protect, getHWID, verifyToken };

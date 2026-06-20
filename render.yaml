@@ -1,0 +1,27 @@
+# Render Blueprint — deploy bằng nút "New +" → "Blueprint" → trỏ vào repo chứa file này.
+# Free tier: web service ngủ sau 15 phút không có traffic; set SELF_PING_URL để giữ thức.
+#
+# LƯU Ý: file này giả định server.cjs/db.cjs/crypto-keys.cjs/dashboard.html/package.json
+# nằm THẲNG ở root của repo (không có thư mục con server/). Nếu bạn tổ chức lại repo
+# theo cấu trúc server/ + client/ sau này, thêm lại dòng `rootDir: server` bên dưới.
+services:
+  - type: web
+    name: ravenhubz-license-server
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: node server.cjs
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: ADMIN_SECRET
+        generateValue: true # Render tự sinh secret mạnh, xem trong dashboard sau khi deploy
+      - key: TURSO_URL
+        sync: false # bạn tự điền sau khi tạo DB Turso (xem README)
+      - key: TURSO_TOKEN
+        sync: false
+      - key: PRIVATE_KEY_PEM
+        sync: false # chạy `node crypto-keys.cjs` ở local rồi dán vào đây
+      - key: PUBLIC_KEY_PEM
+        sync: false
+      - key: SELF_PING_URL
+        sync: false # điền sau khi có URL thật, vd: https://xxx.onrender.com/api/v1/health
