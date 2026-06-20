@@ -208,8 +208,22 @@ app.get('/admin/dashboard', (req, res) => {
 async function start() {
   ensureKeys();
 
-  await db.initDb();
-  console.log('✅ Database connected');
+  try {
+    await db.initDb();
+    console.log('✅ Database connected');
+  } catch (e) {
+    console.error('💥 Không kết nối được Turso database.');
+    if (String(e.message || '').includes('401') || e.code === 'SERVER_ERROR') {
+      console.error('   → HTTP 401: TURSO_TOKEN sai hoặc thiếu. Kiểm tra lại trên Render → Environment:');
+      console.error('     1. TURSO_TOKEN có giá trị đầy đủ không (token dạng eyJ...rất dài, không bị cắt)?');
+      console.error('     2. Token này được tạo cho ĐÚNG database trong TURSO_URL không?');
+      console.error('     3. Token có khoảng trắng/dòng mới thừa do dán nhầm không?');
+      console.error('     Fix: chạy lại `turso db tokens create <tên-db>`, dán token mới, không gõ tay.');
+    } else {
+      console.error('   →', e.message);
+    }
+    process.exit(1);
+  }
 
   // Auto-cleanup định kỳ
   setInterval(async () => {

@@ -10,11 +10,17 @@ let _db = null;
 function getDb() {
   if (_db) return _db;
   const url = process.env.TURSO_URL;
+  const token = process.env.TURSO_TOKEN;
   if (!url) {
     console.error('❌ TURSO_URL chưa được set trong env vars.');
     process.exit(1);
   }
-  _db = createClient({ url, authToken: process.env.TURSO_TOKEN || '' });
+  if (url.startsWith('libsql://') && !token) {
+    console.error('❌ TURSO_TOKEN chưa được set (bắt buộc với libsql://, không bắt buộc với file:).');
+    console.error('   Chạy: turso db tokens create <tên-db>   để lấy token, rồi điền vào Render → Environment.');
+    process.exit(1);
+  }
+  _db = createClient({ url, authToken: token || '' });
   return _db;
 }
 
