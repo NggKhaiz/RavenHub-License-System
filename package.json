@@ -1,11 +1,16 @@
 {
-  "name": "ravenhubz-build-protected",
-  "version": "1.0.0",
-  "description": "Đóng gói tool Node.js: nhúng license check + minify + obfuscate + xuất binary",
-  "main": "build-protected.cjs",
-  "devDependencies": {
-    "esbuild": "^0.24.0",
-    "javascript-obfuscator": "^4.1.1",
-    "@yao-pkg/pkg": "^5.16.0"
+  "name": "ravenhubz-license-server",
+  "version": "2.0.0",
+  "description": "ravenhubz license server — Render/Railway ready, Turso DB, web dashboard",
+  "main": "server.cjs",
+  "scripts": {
+    "start": "node server.cjs",
+    "genkeys": "node crypto-keys.cjs",
+    "cli": "node admin-cli.cjs"
+  },
+  "engines": { "node": "22.x" },
+  "dependencies": {
+    "@libsql/client": "^0.14.0",
+    "express": "^4.19.2"
   }
 }
