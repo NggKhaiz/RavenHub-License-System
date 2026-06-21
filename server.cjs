@@ -12,7 +12,8 @@ const PORT              = process.env.PORT || 4170;
 const OFFLINE_GRACE_H   = parseInt(process.env.OFFLINE_GRACE_HOURS || '72', 10);
 const SELF_RESET_LIMIT  = parseInt(process.env.SELF_RESET_LIMIT    || '2',  10);
 const CLEANUP_INTERVAL  = parseInt(process.env.CLEANUP_INTERVAL_MS || String(6 * 3600000), 10); // 6h default
-const SELF_PING_URL     = process.env.SELF_PING_URL || ''; // vd: https://myapp.onrender.com/api/v1/health
+const SELF_PING_URL      = process.env.SELF_PING_URL || ''; // vd: https://myapp.onrender.com/api/v1/health
+const SELF_PING_INTERVAL = parseInt(process.env.SELF_PING_INTERVAL_MS || String(5 * 60000), 10); // 5 phút mặc định
 
 // ── Admin secret ────────────────────────────────────────────────
 const ADMIN_SECRET = (() => {
@@ -185,6 +186,24 @@ app.get('/admin/keys/:key/activations', requireAdmin, async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+app.post('/admin/keys/notes', requireAdmin, async (req, res) => {
+  try {
+    const { licenseKey, notes } = req.body || {};
+    res.json({ ok: await db.updateNotes(licenseKey, notes || '') });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// XOÁ TOÀN BỘ DATABASE — yêu cầu gõ đúng chuỗi xác nhận, không thể hoàn tác.
+app.post('/admin/clean-all', requireAdmin, async (req, res) => {
+  try {
+    if (req.body?.confirm !== 'DELETE_EVERYTHING') {
+      return res.status(400).json({ ok: false, reason: 'confirm phải đúng bằng "DELETE_EVERYTHING"' });
+    }
+    await db.cleanAll();
+    res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
 app.get('/admin/stats', requireAdmin, async (req, res) => {
   try { res.json(await db.getStats()); }
   catch (e) { res.status(500).json({ error: e.message }); }
@@ -239,8 +258,8 @@ async function start() {
     const transport = SELF_PING_URL.startsWith('https') ? require('https') : require('http');
     setInterval(() => {
       transport.get(SELF_PING_URL, (r) => r.resume()).on('error', () => {});
-    }, 14 * 60000); // mỗi 14 phút — dưới ngưỡng sleep 15p của Render free
-    console.log(`✅ Self-ping enabled → ${SELF_PING_URL}`);
+    }, SELF_PING_INTERVAL);
+    console.log(`✅ Self-ping enabled → ${SELF_PING_URL} (mỗi ${SELF_PING_INTERVAL / 60000} phút)`);
   }
 
   app.listen(PORT, () => {

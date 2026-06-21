@@ -38,7 +38,8 @@ async function initDb() {
       created_at INTEGER NOT NULL,
       expires_at INTEGER,
       reset_count INTEGER NOT NULL DEFAULT 0,
-      reset_window_start INTEGER
+      reset_window_start INTEGER,
+      notes TEXT
     );
     CREATE TABLE IF NOT EXISTS activations (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -49,6 +50,8 @@ async function initDb() {
       UNIQUE(key_id, hwid)
     );
   `);
+  // Migration: thêm cột notes nếu DB được tạo từ bản cũ chưa có cột này.
+  try { await db.execute('ALTER TABLE keys ADD COLUMN notes TEXT'); } catch (e) { /* đã tồn tại, bỏ qua */ }
 }
 
 function hashKey(rawKey) {
@@ -158,8 +161,19 @@ async function getStats() {
   };
 }
 
+async function updateNotes(rawKey, notes) {
+  const res = await getDb().execute({ sql: 'UPDATE keys SET notes = ? WHERE key_hash = ?', args: [notes, hashKey(rawKey)] });
+  return res.rowsAffected > 0;
+}
+
+// XOÁ TOÀN BỘ — keys + activations. Không thể hoàn tác. Dùng cho nút "Clean All" trên dashboard.
+async function cleanAll() {
+  await getDb().executeMultiple('DELETE FROM activations; DELETE FROM keys;');
+}
+
 module.exports = {
   initDb, hashKey, createKey, findKeyByRaw, getActivations,
   recordActivation, removeActivation, setStatus, listKeys,
   incrementResetCount, cleanupExpiredActivations, getStats,
+  updateNotes, cleanAll,
 };

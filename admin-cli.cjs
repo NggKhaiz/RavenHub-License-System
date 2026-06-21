@@ -89,8 +89,22 @@ async function main() {
       })));
       break;
     }
+    case 'notes': {
+      const r = await call('POST', '/admin/keys/notes', { licenseKey: args.key, notes: args.text || '' });
+      console.log(r.ok ? '✅ Notes updated' : '❌ Key not found');
+      break;
+    }
+    case 'clean-all': {
+      if (args.confirm !== 'DELETE_EVERYTHING') {
+        console.error('❌ Thêm --confirm DELETE_EVERYTHING để xác nhận xoá TOÀN BỘ database (không thể hoàn tác).');
+        process.exit(1);
+      }
+      await call('POST', '/admin/clean-all', { confirm: 'DELETE_EVERYTHING' });
+      console.log('✅ Đã xoá toàn bộ keys + activations.');
+      break;
+    }
     default:
-      console.log('Usage: node admin-cli.cjs <create|revoke|unrevoke|reset-hwid|list|activations> [--flags]');
+      console.log('Usage: node admin-cli.cjs <create|revoke|unrevoke|reset-hwid|notes|clean-all|list|activations> [--flags]');
       process.exit(cmd ? 1 : 0);
   }
 }

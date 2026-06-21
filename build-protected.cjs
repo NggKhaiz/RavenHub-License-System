@@ -37,9 +37,12 @@ function fail(msg) {
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
-  const required = ['input', 'output', 'server', 'tool', 'key'];
+  const required = ['input', 'output', 'server', 'tool'];
   for (const r of required) {
     if (!args[r]) fail(`Thiếu --${r}. Xem usage: node build-protected.cjs --help`);
+  }
+  if (!args.key && !args['prompt-key']) {
+    fail(`Cần --key <RVHZ-...> (bake sẵn 1 key cho 1 khách) HOẶC --prompt-key (binary generic, khách tự nhập key qua TUI).`);
   }
   if (args.help) {
     console.log(fs.readFileSync(__filename, 'utf8').split('\n').slice(1, 14).join('\n'));
@@ -91,7 +94,7 @@ ${licenseClientSrc}
   await __rvhzLicense.protect({
     serverUrl: ${JSON.stringify(args.server)},
     toolId: ${JSON.stringify(args.tool)},
-    licenseKey: ${JSON.stringify(args.key)},
+    ${args.key ? `licenseKey: ${JSON.stringify(args.key)},` : '// licenseKey: không bake sẵn — TUI sẽ hỏi người dùng (chế độ --prompt-key)'}
     publicKeyPem: ${JSON.stringify(publicKeyPem)},
   });
   // ═══════════════ source gốc của bạn bắt đầu từ đây ═══════════════

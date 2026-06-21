@@ -82,8 +82,55 @@ function verifyToken(token, publicKeyPem, expectedToolId, expectedHwid) {
 }
 
 // ═══════════════════════════════════════════════════════════════════
-// Network calls — short timeout, never throws, used as background sync.
+// Saved key file — for "generic binary" mode (--prompt-key): key người dùng
+// tự nhập được lưu lại, không cần nhập lại mỗi lần chạy.
 // ═══════════════════════════════════════════════════════════════════
+function keyPath(toolId) {
+  const dir = path.join(os.homedir(), '.config', 'ravenhubz-license');
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  return path.join(dir, `${toolId}.key`);
+}
+function saveKey(toolId, key) {
+  try { fs.writeFileSync(keyPath(toolId), key, { mode: 0o600 }); } catch (e) {}
+}
+function loadSavedKey(toolId) {
+  try { return fs.readFileSync(keyPath(toolId), 'utf8').trim(); } catch (e) { return null; }
+}
+
+// ═══════════════════════════════════════════════════════════════════
+// TUI nhập key — bordered ANSI prompt, validate ngay với server, retry tối đa 3 lần.
+// ═══════════════════════════════════════════════════════════════════
+function askLine(rl, question) {
+  return new Promise((resolve) => { rl.question(question, (answer) => resolve(answer.trim())); });
+}
+
+async function promptForKey(toolId, serverUrl, hwid) {
+  const C = { reset: '\x1b[0m', mauve: '\x1b[35m', text: '\x1b[97m', dim: '\x1b[90m', red: '\x1b[91m', green: '\x1b[92m' };
+  console.log(`\n${C.mauve}╭──────────────────────────────────────────────────╮${C.reset}`);
+  console.log(`${C.mauve}│${C.reset}  🔑  ${C.text}Kích hoạt license cho "${toolId}"${C.reset}`);
+  console.log(`${C.mauve}│${C.reset}  ${C.dim}Định dạng: RVHZ-XXXX-XXXX-XXXX-XXXX${C.reset}`);
+  console.log(`${C.mauve}╰──────────────────────────────────────────────────╯${C.reset}\n`);
+
+  const rl = require('readline').createInterface({ input: process.stdin, output: process.stdout });
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const input = await askLine(rl, `  License key (lần ${attempt}/3): `);
+    if (!input) { console.log(`${C.red}  → Trống, thử lại.${C.reset}`); continue; }
+    process.stdout.write('  Đang xác minh...');
+    const result = await syncWithServer(serverUrl, toolId, input, hwid);
+    if (result.valid) {
+      console.log(`\r  ${C.green}✓ Key hợp lệ — đã lưu, lần sau không cần nhập lại.${C.reset}          `);
+      saveKey(toolId, input);
+      rl.close();
+      return { key: input, result };
+    }
+    console.log(`\r  ${C.red}✗ ${REASON_MESSAGES[result.reason] || 'Key không hợp lệ (' + result.reason + ').'}${C.reset}          `);
+  }
+  rl.close();
+  console.error(`${C.red}\n  Đã thử 3 lần không thành công. Thoát.${C.reset}`);
+  process.exit(1);
+}
+
+
 function postJSON(serverUrl, urlPath, body, timeoutMs = 6000) {
   return new Promise((resolve) => {
     let u;
@@ -137,14 +184,22 @@ const REASON_MESSAGES = {
  * @param {number} [opts.refreshIntervalMs] - background re-sync interval (default 1h)
  */
 async function protect(opts) {
-  const { serverUrl, toolId, licenseKey, publicKeyPem, refreshIntervalMs = 3600000 } = opts;
+  const { serverUrl, toolId, publicKeyPem, refreshIntervalMs = 3600000 } = opts;
   printBanner(toolId);
   const hwid = getHWID();
 
-  // Security-first: ALWAYS try the server before letting the app proceed.
-  // Cached token is only a fallback for when the server is genuinely unreachable —
-  // never used to skip an authoritative "revoked/expired" answer.
-  const result = await syncWithServer(serverUrl, toolId, licenseKey, hwid);
+  // licenseKey có thể: (a) baked sẵn lúc build, (b) đã lưu từ lần nhập trước, (c) chưa có -> hỏi qua TUI
+  let licenseKey = opts.licenseKey || loadSavedKey(toolId);
+  let result;
+
+  if (!licenseKey) {
+    const prompted = await promptForKey(toolId, serverUrl, hwid);
+    licenseKey = prompted.key;
+    result = prompted.result; // đã validate trong lúc nhập, khỏi gọi lại
+  } else {
+    // Security-first: ALWAYS try the server before letting the app proceed.
+    result = await syncWithServer(serverUrl, toolId, licenseKey, hwid);
+  }
 
   if (result.valid) {
     saveToken(toolId, result.token);
