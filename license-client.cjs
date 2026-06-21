@@ -21,11 +21,16 @@ const http = require('http');
 // Copyright banner — intentionally left in cleartext as a function call
 // even after minify/obfuscate, so attribution survives the build pipeline.
 // ═══════════════════════════════════════════════════════════════════
-function printBanner(toolId) {
+function printBanner(toolId, copyrightName, contact) {
   console.log(`\x1b[36m─────────────────────────────────────────────\x1b[0m`);
-  console.log(`\x1b[36m  ${toolId} — © ravenhubz\x1b[0m`);
-  console.log(`\x1b[36m  Telegram: t.me/REPLACE_ME\x1b[0m`);
+  console.log(`\x1b[36m  ${toolId} — © ${copyrightName}\x1b[0m`);
+  if (contact) console.log(`\x1b[36m  Liên hệ: ${contact}\x1b[0m`);
   console.log(`\x1b[36m─────────────────────────────────────────────\x1b[0m`);
+}
+
+function printWatermark(copyrightName) {
+  // In góc, không chiếm dòng riêng quá lớn — gọi định kỳ cùng lúc check license.
+  process.stderr.write(`\x1b[2m[© ${copyrightName}]\x1b[0m\n`);
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -104,7 +109,8 @@ function askLine(rl, question) {
   return new Promise((resolve) => { rl.question(question, (answer) => resolve(answer.trim())); });
 }
 
-async function promptForKey(toolId, serverUrl, hwid) {
+async function promptForKey(toolId, serverUrl, hwid, copyrightName, contact) {
+  const MSG = reasonMessages(copyrightName, contact);
   const C = { reset: '\x1b[0m', mauve: '\x1b[35m', text: '\x1b[97m', dim: '\x1b[90m', red: '\x1b[91m', green: '\x1b[92m' };
   console.log(`\n${C.mauve}╭──────────────────────────────────────────────────╮${C.reset}`);
   console.log(`${C.mauve}│${C.reset}  🔑  ${C.text}Kích hoạt license cho "${toolId}"${C.reset}`);
@@ -123,7 +129,7 @@ async function promptForKey(toolId, serverUrl, hwid) {
       rl.close();
       return { key: input, result };
     }
-    console.log(`\r  ${C.red}✗ ${REASON_MESSAGES[result.reason] || 'Key không hợp lệ (' + result.reason + ').'}${C.reset}          `);
+    console.log(`\r  ${C.red}✗ ${MSG[result.reason] || 'Key không hợp lệ (' + result.reason + ').'}${C.reset}          `);
   }
   rl.close();
   console.error(`${C.red}\n  Đã thử 3 lần không thành công. Thoát.${C.reset}`);
@@ -165,27 +171,38 @@ async function syncWithServer(serverUrl, toolId, licenseKey, hwid) {
   return { valid: false, reason: 'unreachable' };
 }
 
-const REASON_MESSAGES = {
-  revoked: 'License đã bị thu hồi. Liên hệ ravenhubz (Telegram: t.me/REPLACE_ME) để gia hạn.',
-  expired: 'License đã hết hạn. Liên hệ ravenhubz để gia hạn.',
-  hwid_not_authorized: 'License này đã gắn với máy khác. Liên hệ ravenhubz để reset HWID.',
-  max_activations_reached: 'License đã đạt giới hạn số máy kích hoạt.',
-  key_not_found: 'License key không hợp lệ.',
-  wrong_tool: 'License key không dùng được cho tool này.',
-};
+function reasonMessages(copyrightName, contact) {
+  const contactLine = contact ? ` (${contact})` : '';
+  return {
+    revoked: `License đã bị thu hồi. Liên hệ ${copyrightName}${contactLine} để gia hạn.`,
+    expired: `License đã hết hạn. Liên hệ ${copyrightName}${contactLine} để gia hạn.`,
+    hwid_not_authorized: `License này đã gắn với máy khác. Liên hệ ${copyrightName}${contactLine} để reset HWID.`,
+    max_activations_reached: 'License đã đạt giới hạn số máy kích hoạt.',
+    key_not_found: 'License key không hợp lệ.',
+    wrong_tool: 'License key không dùng được cho tool này.',
+  };
+}
 
 /**
  * Call once at the top of your built tool.
  * @param {Object} opts
  * @param {string} opts.serverUrl   - e.g. 'https://license.yourdomain.com'
  * @param {string} opts.toolId      - matches toolId used when the key was created
- * @param {string} opts.licenseKey  - the RVHZ-XXXX-... key
- * @param {string} opts.publicKeyPem - server's Ed25519 public key (GET /api/v1/public-key once, embed at build time)
- * @param {number} [opts.refreshIntervalMs] - background re-sync interval (default 1h)
+ * @param {string} [opts.licenseKey] - the RVHZ-XXXX-... key (omit để hỏi qua TUI)
+ * @param {string} opts.publicKeyPem - server's Ed25519 public key
+ * @param {string} [opts.copyrightName='ravenhubz'] - tên hiện ở banner + watermark
+ * @param {string} [opts.contact]    - thông tin liên hệ hiện kèm copyright (vd telegram)
+ * @param {number} [opts.refreshIntervalMs=60000] - chu kỳ check lại với server (mặc định 1 phút — gần real-time)
+ * @param {boolean} [opts.watermark=true] - có in watermark góc định kỳ không
  */
 async function protect(opts) {
-  const { serverUrl, toolId, publicKeyPem, refreshIntervalMs = 3600000 } = opts;
-  printBanner(toolId);
+  const {
+    serverUrl, toolId, publicKeyPem,
+    copyrightName = 'ravenhubz', contact = '',
+    refreshIntervalMs = 60000, watermark = true,
+  } = opts;
+  const MSG = reasonMessages(copyrightName, contact);
+  printBanner(toolId, copyrightName, contact);
   const hwid = getHWID();
 
   // licenseKey có thể: (a) baked sẵn lúc build, (b) đã lưu từ lần nhập trước, (c) chưa có -> hỏi qua TUI
@@ -193,7 +210,7 @@ async function protect(opts) {
   let result;
 
   if (!licenseKey) {
-    const prompted = await promptForKey(toolId, serverUrl, hwid);
+    const prompted = await promptForKey(toolId, serverUrl, hwid, copyrightName, contact);
     licenseKey = prompted.key;
     result = prompted.result; // đã validate trong lúc nhập, khỏi gọi lại
   } else {
@@ -212,25 +229,25 @@ async function protect(opts) {
     }
     console.warn(`\x1b[93m[LICENSE] Server không phản hồi — chạy offline bằng token đã lưu (còn hạn tới ${new Date(cachedCheck.payload.exp).toLocaleString()}).\x1b[0m`);
   } else {
-    console.error(`\x1b[91m[LICENSE] ${REASON_MESSAGES[result.reason] || 'License không hợp lệ (' + result.reason + ').'}\x1b[0m`);
+    console.error(`\x1b[91m[LICENSE] ${MSG[result.reason] || 'License không hợp lệ (' + result.reason + ').'}\x1b[0m`);
     deleteToken(toolId);
     process.exit(1);
   }
 
-  // 2. Background refresh — never blocks the app's own startup or runtime.
+  // Background refresh — gần real-time (mặc định 60s): revoke trên server sẽ cắt tool
+  // trong vòng tối đa 1 chu kỳ, không cần đợi tool tự khởi động lại. Không block luồng chính.
   const doBackgroundSync = async () => {
+    if (watermark) printWatermark(copyrightName);
     const result = await syncWithServer(serverUrl, toolId, licenseKey, hwid);
     if (result.valid) { saveToken(toolId, result.token); return; }
     if (result.reason === 'unreachable') return; // offline grace: keep using cached token
-    // Server explicitly says no (revoked/expired/hwid mismatch) — stop now.
-    console.error(`\x1b[91m[LICENSE] ${REASON_MESSAGES[result.reason] || 'License không còn hợp lệ.'}\x1b[0m`);
+    // Server explicitly says no (revoked/expired/hwid mismatch) — cắt ngay lập tức.
+    console.error(`\x1b[91m[LICENSE] ${MSG[result.reason] || 'License không còn hợp lệ.'}\x1b[0m`);
     deleteToken(toolId);
     process.exit(1);
   };
-  // For long-running processes: periodically re-check so a revoke takes effect
-  // without waiting for the next restart.
   const timer = setInterval(doBackgroundSync, refreshIntervalMs);
-  timer.unref(); // don't keep process alive just for this timer
+  timer.unref(); // không giữ process sống chỉ vì timer này — tool tự thoát tự nhiên vẫn hoạt động bình thường
 }
 
 module.exports = { protect, getHWID, verifyToken };

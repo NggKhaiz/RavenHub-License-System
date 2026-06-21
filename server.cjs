@@ -27,12 +27,52 @@ const ADMIN_SECRET = (() => {
   return s;
 })();
 
-// ── Auth middleware ──────────────────────────────────────────────
+// ── Auth middleware + brute-force lockout ─────────────────────────
+const ADMIN_FAIL_LIMIT = 10;          // số lần sai tối đa trong window trước khi khoá
+const ADMIN_FAIL_WINDOW_MS = 600000;  // 10 phút
+const ADMIN_LOCKOUT_MS = 900000;      // khoá 15 phút
+const adminFailures = new Map(); // ip -> { count, windowStart, lockUntil }
+
 function requireAdmin(req, res, next) {
+  const ip = req.ip || 'unknown';
+  const now = Date.now();
+  const f = adminFailures.get(ip);
+
+  if (f && f.lockUntil && now < f.lockUntil) {
+    return res.status(429).json({ error: 'locked_out', retryAfterMs: f.lockUntil - now });
+  }
+
   const got = req.get('x-admin-secret') || '';
-  if (!got || got.length !== ADMIN_SECRET.length) return res.status(401).json({ error: 'unauthorized' });
-  const ok = crypto.timingSafeEqual(Buffer.from(got), Buffer.from(ADMIN_SECRET));
-  if (!ok) return res.status(401).json({ error: 'unauthorized' });
+  const ok = got.length === ADMIN_SECRET.length && crypto.timingSafeEqual(Buffer.from(got), Buffer.from(ADMIN_SECRET));
+
+  if (!ok) {
+    const rec = (f && now - f.windowStart < ADMIN_FAIL_WINDOW_MS) ? f : { count: 0, windowStart: now, lockUntil: 0 };
+    rec.count += 1;
+    if (rec.count >= ADMIN_FAIL_LIMIT) rec.lockUntil = now + ADMIN_LOCKOUT_MS;
+    adminFailures.set(ip, rec);
+    return res.status(401).json({ error: 'unauthorized' });
+  }
+  adminFailures.delete(ip); // thành công -> xoá lịch sử sai
+  next();
+}
+
+// ── Security headers ───────────────────────────────────────────────
+function securityHeaders(req, res, next) {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  if (req.secure || req.get('x-forwarded-proto') === 'https') {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
+  next();
+}
+
+// ── HTTPS redirect (production only — không phá local dev http://localhost) ──
+function httpsRedirect(req, res, next) {
+  const isLocal = req.hostname === 'localhost' || req.hostname === '127.0.0.1';
+  if (!isLocal && req.get('x-forwarded-proto') === 'http') {
+    return res.redirect(301, `https://${req.get('host')}${req.originalUrl}`);
+  }
   next();
 }
 
@@ -65,6 +105,8 @@ async function resolveKeyOrFail(rawKey, res) {
 
 const app = express();
 app.set('trust proxy', 1);
+app.use(httpsRedirect);
+app.use(securityHeaders);
 app.use(express.json({ limit: '16kb' }));
 
 // ═══════════════════════════════ HEALTH ═══════════════════════════
@@ -144,6 +186,7 @@ app.post('/admin/keys', requireAdmin, async (req, res) => {
     const { customerName, toolId, maxActivations, expiresInDays } = req.body || {};
     if (!toolId) return res.status(400).json({ error: 'toolId required' });
     const result = await db.createKey({ customerName, toolId, maxActivations: maxActivations || 1, expiresInDays: expiresInDays || null });
+    await db.logAudit('create', result.keyPreview, `tool=${toolId} customer=${customerName||''}`, req.ip);
     res.json(result);
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
@@ -159,14 +202,25 @@ app.get('/admin/keys', requireAdmin, async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-app.post('/admin/keys/revoke',   requireAdmin, async (req, res) => {
-  try { res.json({ ok: await db.setStatus(req.body?.licenseKey, 'revoked') }); }
+app.get('/admin/keys/trash', requireAdmin, async (req, res) => {
+  try { res.json(await db.listTrash()); }
   catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+app.post('/admin/keys/revoke',   requireAdmin, async (req, res) => {
+  try {
+    const ok = await db.setStatus(req.body?.licenseKey, 'revoked');
+    if (ok) await db.logAudit('revoke', (req.body?.licenseKey || '').slice(-4), null, req.ip);
+    res.json({ ok });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
 app.post('/admin/keys/unrevoke', requireAdmin, async (req, res) => {
-  try { res.json({ ok: await db.setStatus(req.body?.licenseKey, 'active') }); }
-  catch (e) { res.status(500).json({ error: e.message }); }
+  try {
+    const ok = await db.setStatus(req.body?.licenseKey, 'active');
+    if (ok) await db.logAudit('unrevoke', (req.body?.licenseKey || '').slice(-4), null, req.ip);
+    res.json({ ok });
+  } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 app.post('/admin/keys/reset-hwid', requireAdmin, async (req, res) => {
@@ -174,7 +228,9 @@ app.post('/admin/keys/reset-hwid', requireAdmin, async (req, res) => {
     const { licenseKey, hwid } = req.body || {};
     const row = await db.findKeyByRaw(licenseKey);
     if (!row) return res.status(404).json({ ok: false, reason: 'key_not_found' });
-    res.json({ ok: await db.removeActivation(row.id, hwid) });
+    const ok = await db.removeActivation(row.id, hwid);
+    if (ok) await db.logAudit('reset-hwid', row.key_preview, hwid, req.ip);
+    res.json({ ok });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -193,6 +249,36 @@ app.post('/admin/keys/notes', requireAdmin, async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+// Hành động hàng loạt theo id (dùng cho dashboard "chọn nhiều"). Đã có ADMIN_SECRET gate
+// nên không cần nhập lại full key cho từng item — riêng delete-forever vẫn nên cẩn trọng
+// nên dashboard sẽ hỏi xác nhận rõ ràng trước khi gọi.
+const BULK_ACTIONS = {
+  revoke:         (ids) => db.bulkSetStatusByIds(ids, 'revoked'),
+  unrevoke:       (ids) => db.bulkSetStatusByIds(ids, 'active'),
+  trash:          (ids) => db.bulkTrashByIds(ids),
+  restore:        (ids) => db.bulkRestoreByIds(ids),
+  'delete-forever': (ids) => db.bulkDeleteForeverByIds(ids),
+};
+app.post('/admin/keys/bulk', requireAdmin, async (req, res) => {
+  try {
+    const { ids, action } = req.body || {};
+    if (!Array.isArray(ids) || !ids.length) return res.status(400).json({ ok: false, reason: 'ids required' });
+    const fn = BULK_ACTIONS[action];
+    if (!fn) return res.status(400).json({ ok: false, reason: 'action không hợp lệ' });
+    if (action === 'delete-forever' && req.body?.confirm !== 'DELETE') {
+      return res.status(400).json({ ok: false, reason: 'confirm phải đúng bằng "DELETE"' });
+    }
+    const affected = await fn(ids.map(Number).filter(Number.isFinite));
+    await db.logAudit(`bulk:${action}`, null, `ids=${ids.join(',')} affected=${affected}`, req.ip);
+    res.json({ ok: true, affected });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.get('/admin/audit-log', requireAdmin, async (req, res) => {
+  try { res.json(await db.getAuditLog(parseInt(req.query.limit, 10) || 100)); }
+  catch (e) { res.status(500).json({ error: e.message }); }
+});
+
 // XOÁ TOÀN BỘ DATABASE — yêu cầu gõ đúng chuỗi xác nhận, không thể hoàn tác.
 app.post('/admin/clean-all', requireAdmin, async (req, res) => {
   try {
@@ -200,6 +286,7 @@ app.post('/admin/clean-all', requireAdmin, async (req, res) => {
       return res.status(400).json({ ok: false, reason: 'confirm phải đúng bằng "DELETE_EVERYTHING"' });
     }
     await db.cleanAll();
+    await db.logAudit('clean-all', null, 'TOÀN BỘ DATABASE ĐÃ BỊ XOÁ', req.ip);
     res.json({ ok: true });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });

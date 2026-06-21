@@ -49,9 +49,30 @@ async function initDb() {
       last_seen_at INTEGER NOT NULL,
       UNIQUE(key_id, hwid)
     );
+    CREATE TABLE IF NOT EXISTS audit_log (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      ts INTEGER NOT NULL,
+      action TEXT NOT NULL,
+      target_preview TEXT,
+      detail TEXT,
+      ip TEXT
+    );
   `);
-  // Migration: thêm cột notes nếu DB được tạo từ bản cũ chưa có cột này.
+  // Migration: thêm cột notes / deleted_at nếu DB được tạo từ bản cũ chưa có.
   try { await db.execute('ALTER TABLE keys ADD COLUMN notes TEXT'); } catch (e) { /* đã tồn tại, bỏ qua */ }
+  try { await db.execute('ALTER TABLE keys ADD COLUMN deleted_at INTEGER'); } catch (e) { /* đã tồn tại, bỏ qua */ }
+}
+
+async function logAudit(action, targetPreview, detail, ip) {
+  await getDb().execute({
+    sql: 'INSERT INTO audit_log (ts, action, target_preview, detail, ip) VALUES (?, ?, ?, ?, ?)',
+    args: [Date.now(), action, targetPreview || null, detail || null, ip || null],
+  });
+}
+
+async function getAuditLog(limit = 100) {
+  const res = await getDb().execute({ sql: 'SELECT * FROM audit_log ORDER BY ts DESC LIMIT ?', args: [limit] });
+  return res.rows;
 }
 
 function hashKey(rawKey) {
@@ -115,9 +136,53 @@ async function setStatus(rawKey, status) {
 
 async function listKeys() {
   const res = await getDb().execute(
-    'SELECT id, key_preview, customer_name, tool_id, max_activations, status, created_at, expires_at FROM keys ORDER BY created_at DESC'
+    "SELECT id, key_preview, customer_name, tool_id, max_activations, status, created_at, expires_at, notes FROM keys WHERE deleted_at IS NULL ORDER BY created_at DESC"
   );
   return res.rows;
+}
+
+async function listTrash() {
+  const res = await getDb().execute(
+    "SELECT id, key_preview, customer_name, tool_id, max_activations, status, created_at, expires_at, notes, deleted_at FROM keys WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC"
+  );
+  return res.rows;
+}
+
+function idPlaceholders(ids) { return ids.map(() => '?').join(','); }
+
+async function bulkSetStatusByIds(ids, status) {
+  if (!ids.length) return 0;
+  const res = await getDb().execute({
+    sql: `UPDATE keys SET status = ? WHERE id IN (${idPlaceholders(ids)})`,
+    args: [status, ...ids],
+  });
+  return res.rowsAffected;
+}
+
+async function bulkTrashByIds(ids) {
+  if (!ids.length) return 0;
+  const res = await getDb().execute({
+    sql: `UPDATE keys SET deleted_at = ? WHERE id IN (${idPlaceholders(ids)})`,
+    args: [Date.now(), ...ids],
+  });
+  return res.rowsAffected;
+}
+
+async function bulkRestoreByIds(ids) {
+  if (!ids.length) return 0;
+  const res = await getDb().execute({
+    sql: `UPDATE keys SET deleted_at = NULL WHERE id IN (${idPlaceholders(ids)})`,
+    args: ids,
+  });
+  return res.rowsAffected;
+}
+
+async function bulkDeleteForeverByIds(ids) {
+  if (!ids.length) return 0;
+  const ph = idPlaceholders(ids);
+  await getDb().execute({ sql: `DELETE FROM activations WHERE key_id IN (${ph})`, args: ids });
+  const res = await getDb().execute({ sql: `DELETE FROM keys WHERE id IN (${ph})`, args: ids });
+  return res.rowsAffected;
 }
 
 async function incrementResetCount(keyId) {
@@ -147,17 +212,19 @@ async function cleanupExpiredActivations() {
 
 // Stats tổng hợp cho dashboard
 async function getStats() {
-  const [total, active, revoked, acts] = await Promise.all([
-    getDb().execute('SELECT COUNT(*) as c FROM keys'),
-    getDb().execute("SELECT COUNT(*) as c FROM keys WHERE status = 'active'"),
-    getDb().execute("SELECT COUNT(*) as c FROM keys WHERE status = 'revoked'"),
+  const [total, active, revoked, acts, trashed] = await Promise.all([
+    getDb().execute("SELECT COUNT(*) as c FROM keys WHERE deleted_at IS NULL"),
+    getDb().execute("SELECT COUNT(*) as c FROM keys WHERE status = 'active' AND deleted_at IS NULL"),
+    getDb().execute("SELECT COUNT(*) as c FROM keys WHERE status = 'revoked' AND deleted_at IS NULL"),
     getDb().execute('SELECT COUNT(*) as c FROM activations'),
+    getDb().execute("SELECT COUNT(*) as c FROM keys WHERE deleted_at IS NOT NULL"),
   ]);
   return {
     totalKeys: Number(total.rows[0].c),
     activeKeys: Number(active.rows[0].c),
     revokedKeys: Number(revoked.rows[0].c),
     totalActivations: Number(acts.rows[0].c),
+    trashedKeys: Number(trashed.rows[0].c),
   };
 }
 
@@ -173,7 +240,8 @@ async function cleanAll() {
 
 module.exports = {
   initDb, hashKey, createKey, findKeyByRaw, getActivations,
-  recordActivation, removeActivation, setStatus, listKeys,
+  recordActivation, removeActivation, setStatus, listKeys, listTrash,
   incrementResetCount, cleanupExpiredActivations, getStats,
-  updateNotes, cleanAll,
+  updateNotes, cleanAll, logAudit, getAuditLog,
+  bulkSetStatusByIds, bulkTrashByIds, bulkRestoreByIds, bulkDeleteForeverByIds,
 };
