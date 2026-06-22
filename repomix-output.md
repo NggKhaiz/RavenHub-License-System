@@ -1,45 +1,42 @@
 This file is a merged representation of the entire codebase, combined into a single document by Repomix.
+The content has been processed where comments have been removed, empty lines have been removed.
 
-<file_summary>
-This section contains a summary of this file.
+# File Summary
 
-<purpose>
+## Purpose
 This file contains a packed representation of the entire repository's contents.
 It is designed to be easily consumable by AI systems for analysis, code review,
 or other automated processes.
-</purpose>
 
-<file_format>
+## File Format
 The content is organized as follows:
 1. This summary section
 2. Repository information
 3. Directory structure
 4. Repository files (if enabled)
 5. Multiple file entries, each consisting of:
-  - File path as an attribute
-  - Full contents of the file
-</file_format>
+  a. A header with the file path (## File: path/to/file)
+  b. The full contents of the file in a code block
 
-<usage_guidelines>
+## Usage Guidelines
 - This file should be treated as read-only. Any changes should be made to the
   original repository files, not this packed version.
 - When processing this file, use the file path to distinguish
   between different files in the repository.
 - Be aware that this file may contain sensitive information. Handle it with
   the same level of security as you would the original repository.
-</usage_guidelines>
 
-<notes>
+## Notes
 - Some files may have been excluded based on .gitignore rules and Repomix's configuration
 - Binary files are not included in this packed representation. Please refer to the Repository Structure section for a complete list of file paths, including binary files
 - Files matching patterns in .gitignore are excluded
 - Files matching default ignore patterns are excluded
+- Code comments have been removed from supported file types
+- Empty lines have been removed from all files
 - Files are sorted by Git change count (files with more changes are at the bottom)
-</notes>
 
-</file_summary>
-
-<directory_structure>
+# Directory Structure
+```
 build-tool/
   build-protected.cjs
 client/
@@ -54,12 +51,12 @@ README.md
 render.yaml
 SAVE.md
 server.cjs
-</directory_structure>
+```
 
-<files>
-This section contains the contents of the repository's files.
+# Files
 
-<file path="build-tool/build-protected.cjs">
+## File: build-tool/build-protected.cjs
+````javascript
 #!/usr/bin/env node
 // build-protected.cjs — Đóng gói tool Node.js: nhúng license check + minify + obfuscate + xuất binary.
 // CHỈ 1 FILE DUY NHẤT — license-client.cjs đã được nhúng sẵn (base64), không cần file ngoài.
@@ -245,9 +242,10 @@ ${originalSrc}
 }
 
 main().catch(e => fail(e.message));
-</file>
+````
 
-<file path="client/license-client.cjs">
+## File: client/license-client.cjs
+````javascript
 // license-client.cjs — ravenhubz License Client
 // Embed this into any tool built by universal_builder. Call protect() once at startup.
 //
@@ -501,17 +499,19 @@ async function protect(opts) {
 }
 
 module.exports = { protect, getHWID, verifyToken };
-</file>
+````
 
-<file path=".gitignore">
+## File: .gitignore
+````
 node_modules/
 *.local
 .env.local
 *.db
 *.db-*
-</file>
+````
 
-<file path="crypto-keys.cjs">
+## File: crypto-keys.cjs
+````javascript
 // crypto-keys.cjs — Ed25519 keypair management cho free hosting (env-var based).
 // Không lưu file. Private key và public key đều lưu trong env vars.
 //
@@ -561,15 +561,10 @@ if (require.main === module) {
 }
 
 module.exports = { ensureKeys, getPrivateKey, getPublicKeyPem, signPayload };
-</file>
+````
 
-<file path="render.yaml">
-# Render Blueprint — deploy bằng nút "New +" → "Blueprint" → trỏ vào repo chứa file này.
-# Free tier: web service ngủ sau 15 phút không có traffic; set SELF_PING_URL để giữ thức.
-#
-# LƯU Ý: file này giả định server.cjs/db.cjs/crypto-keys.cjs/dashboard.html/package.json
-# nằm THẲNG ở root của repo (không có thư mục con server/). Nếu bạn tổ chức lại repo
-# theo cấu trúc server/ + client/ sau này, thêm lại dòng `rootDir: server` bên dưới.
+## File: render.yaml
+````yaml
 services:
   - type: web
     name: ravenhubz-license-server
@@ -580,20 +575,21 @@ services:
     healthCheckPath: /api/v1/health
     envVars:
       - key: ADMIN_SECRET
-        generateValue: true # Render tự sinh secret mạnh, xem trong dashboard sau khi deploy
+        generateValue: true
       - key: TURSO_URL
-        sync: false # bạn tự điền sau khi tạo DB Turso (xem README)
+        sync: false
       - key: TURSO_TOKEN
         sync: false
       - key: PRIVATE_KEY_PEM
-        sync: false # chạy `node crypto-keys.cjs` ở local rồi dán vào đây
+        sync: false
       - key: PUBLIC_KEY_PEM
         sync: false
       - key: SELF_PING_URL
-        sync: false # điền sau khi có URL thật, vd: https://xxx.onrender.com/api/v1/health
-</file>
+        sync: false
+````
 
-<file path="admin-cli.cjs">
+## File: admin-cli.cjs
+````javascript
 #!/usr/bin/env node
 // admin-cli.cjs — Quản lý license key từ xa qua HTTP admin API.
 // Dùng:
@@ -706,9 +702,10 @@ async function main() {
 }
 
 main().catch(err => { console.error('💥', err.message); process.exit(1); });
-</file>
+````
 
-<file path="SAVE.md">
+## File: SAVE.md
+````markdown
 # turso db show rvhz-license --url :
 libsql://rvhz-license-nggkhaiz.aws-ap-south-1.turso.io
 # turso db tokens create rvhz-license :
@@ -721,9 +718,13 @@ PRIVATE_KEY_PEM=-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIJRHwrO27tnlGJa
 PUBLIC_KEY_PEM=-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAwoQL/SxFFJis49y2XdMycfc5cRcRWqax3UKB2OxB8l8=\n-----END PUBLIC KEY-----\n
 
 ⚠️  Lưu PRIVATE_KEY_PEM ở chỗ an toàn riêng. Mất key = mọi token cũ không dùng được nữa.                                                                                                                                         10:14
-</file>
 
-<file path="dashboard.html">
+// npx repomix --style markdown --remove-comments --remove-empty-lines 
+// ("xml" | "markdown" | "json" | "plain")
+````
+
+## File: dashboard.html
+````html
 <!DOCTYPE html>
 <html lang="vi">
 <head>
@@ -800,7 +801,6 @@ PUBLIC_KEY_PEM=-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAwoQL/SxFFJis49y2XdMyc
 </style>
 </head>
 <body>
-
 <div id="gate" class="gate" style="display:none">
   <h2>🔑 ravenhubz</h2>
   <input id="urlInput" placeholder="Server URL (https://xxx.onrender.com)">
@@ -808,7 +808,6 @@ PUBLIC_KEY_PEM=-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAwoQL/SxFFJis49y2XdMyc
   <button onclick="doLogin()" style="width:100%">Đăng nhập</button>
   <div id="loginErr" class="err-msg"></div>
 </div>
-
 <div id="app" style="display:none">
   <header>
     <h1><span class="dot" id="statusDot"></span>ravenhubz <span>License</span></h1>
@@ -816,7 +815,6 @@ PUBLIC_KEY_PEM=-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAwoQL/SxFFJis49y2XdMyc
   </header>
   <main>
     <div class="stats" id="stats"></div>
-
     <div class="panel">
       <h2>Tạo key mới</h2>
       <div class="row">
@@ -829,13 +827,11 @@ PUBLIC_KEY_PEM=-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAwoQL/SxFFJis49y2XdMyc
       </div>
       <div id="newKeyBox"></div>
     </div>
-
     <div class="tabs">
       <button class="tab-btn active" onclick="switchTab('keys')">Danh sách key</button>
       <button class="tab-btn" onclick="switchTab('trash')">🗑 Thùng rác</button>
       <button class="tab-btn" onclick="switchTab('audit')">📜 Nhật ký</button>
     </div>
-
     <div id="tab-keys" class="tabview active panel">
       <div class="row" style="justify-content:space-between; margin-bottom:10px">
         <h2 style="margin:0">Danh sách key</h2>
@@ -858,7 +854,6 @@ PUBLIC_KEY_PEM=-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAwoQL/SxFFJis49y2XdMyc
         <tbody id="keysBody"></tbody>
       </table>
     </div>
-
     <div id="tab-trash" class="tabview panel">
       <div class="row" style="justify-content:space-between; margin-bottom:10px">
         <h2 style="margin:0">🗑 Thùng rác</h2>
@@ -878,7 +873,6 @@ PUBLIC_KEY_PEM=-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAwoQL/SxFFJis49y2XdMyc
         <tbody id="trashBody"></tbody>
       </table>
     </div>
-
     <div id="tab-audit" class="tabview panel">
       <div class="row" style="justify-content:space-between; margin-bottom:10px">
         <h2 style="margin:0">📜 Nhật ký hành động admin</h2>
@@ -886,7 +880,6 @@ PUBLIC_KEY_PEM=-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAwoQL/SxFFJis49y2XdMyc
       </div>
       <div id="auditBody"></div>
     </div>
-
     <div class="panel danger-zone">
       <h2>⚠ Danger Zone</h2>
       <p>Xoá <b>toàn bộ</b> key + activations trong database (kể cả thùng rác). Không thể hoàn tác.
@@ -898,9 +891,7 @@ PUBLIC_KEY_PEM=-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAwoQL/SxFFJis49y2XdMyc
     </div>
   </main>
 </div>
-
 <div id="toast" class="toast"></div>
-
 <script>
 let SERVER = localStorage.getItem('rvhz_server') || '';
 let SECRET = sessionStorage.getItem('rvhz_secret') || '';
@@ -909,14 +900,12 @@ let allTrash = [];
 let selectedKeys = new Set();
 let selectedTrash = new Set();
 let idleTimer = null;
-
 function toast(msg, isErr) {
   const t = document.getElementById('toast');
   t.textContent = msg;
   t.className = 'toast show' + (isErr ? ' err' : '');
   setTimeout(() => t.className = 'toast', 2500);
 }
-
 async function api(method, p, body) {
   const res = await fetch(SERVER + p, {
     method, headers: { 'content-type': 'application/json', 'x-admin-secret': SECRET },
@@ -926,7 +915,6 @@ async function api(method, p, body) {
   if (!res.ok) throw new Error(data.error || data.reason || ('HTTP ' + res.status));
   return data;
 }
-
 function doLogin() {
   SERVER = document.getElementById('urlInput').value.trim().replace(/\/$/, '');
   SECRET = document.getElementById('secretInput').value.trim();
@@ -936,14 +924,12 @@ function doLogin() {
   boot();
 }
 function logout() { sessionStorage.removeItem('rvhz_secret'); location.reload(); }
-
 // Tự đăng xuất sau 15 phút không thao tác — bảo mật cho phiên dashboard.
 function resetIdleTimer() {
   clearTimeout(idleTimer);
   idleTimer = setTimeout(() => { toast('Đã tự đăng xuất do không hoạt động', true); setTimeout(logout, 1500); }, 15 * 60000);
 }
 ['click', 'keydown', 'mousemove'].forEach(ev => document.addEventListener(ev, () => { if (document.getElementById('app').style.display !== 'none') resetIdleTimer(); }));
-
 async function boot() {
   try {
     await api('GET', '/admin/stats');
@@ -958,12 +944,10 @@ async function boot() {
     document.getElementById('loginErr').textContent = 'Không đăng nhập được: ' + e.message;
   }
 }
-
 async function checkHealth() {
   try { await fetch(SERVER + '/api/v1/health'); document.getElementById('statusDot').className = 'dot on'; }
   catch (e) { document.getElementById('statusDot').className = 'dot off'; }
 }
-
 function switchTab(name) {
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
   document.querySelectorAll('.tabview').forEach(v => v.classList.remove('active'));
@@ -972,14 +956,12 @@ function switchTab(name) {
   if (name === 'trash') loadTrash();
   if (name === 'audit') loadAuditLog();
 }
-
 async function loadAll() {
   try {
     const [stats, keys] = await Promise.all([api('GET', '/admin/stats'), api('GET', '/admin/keys')]);
     renderStats(stats); allKeys = keys; selectedKeys.clear(); renderKeys();
   } catch (e) { toast('Lỗi tải dữ liệu: ' + e.message, true); }
 }
-
 function renderStats(s) {
   document.getElementById('stats').innerHTML = `
     <div class="stat"><div class="n">${s.totalKeys}</div><div class="l">Tổng key</div></div>
@@ -988,9 +970,7 @@ function renderStats(s) {
     <div class="stat"><div class="n">${s.totalActivations}</div><div class="l">Kích hoạt máy</div></div>
     <div class="stat"><div class="n" style="color:var(--overlay1)">${s.trashedKeys||0}</div><div class="l">Trong thùng rác</div></div>`;
 }
-
 function escapeHtml(s) { return s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
-
 function renderKeys() {
   const q = (document.getElementById('search').value || '').toLowerCase();
   const filtered = allKeys.filter(k => (k.tool_id||'').toLowerCase().includes(q) || (k.customer_name||'').toLowerCase().includes(q));
@@ -1010,7 +990,6 @@ function renderKeys() {
     </tr>`).join('') || '<tr><td colspan="9" class="muted" style="text-align:center; padding:20px">Chưa có key nào</td></tr>';
   updateBulkBar('keys');
 }
-
 async function loadTrash() {
   try { allTrash = await api('GET', '/admin/keys/trash'); selectedTrash.clear(); renderTrash(); }
   catch (e) { toast('Lỗi tải thùng rác: ' + e.message, true); }
@@ -1026,7 +1005,6 @@ function renderTrash() {
     </tr>`).join('') || '<tr><td colspan="5" class="muted" style="text-align:center; padding:20px">Thùng rác trống</td></tr>';
   updateBulkBar('trash');
 }
-
 function toggleSelect(view, id, checked) {
   const set = view === 'keys' ? selectedKeys : selectedTrash;
   if (checked) set.add(id); else set.delete(id);
@@ -1046,7 +1024,6 @@ function updateBulkBar(view) {
   bar.classList.toggle('show', set.size > 0);
   countEl.textContent = `Đã chọn ${set.size}`;
 }
-
 async function bulkAction(action) {
   const isTrashView = action === 'restore';
   const set = isTrashView ? selectedTrash : selectedKeys;
@@ -1060,7 +1037,6 @@ async function bulkAction(action) {
     if (action === 'trash') loadAll(); // cập nhật cả stats trashedKeys
   } catch (e) { toast('Lỗi: ' + e.message, true); }
 }
-
 async function deleteForever() {
   if (!selectedTrash.size) return;
   const sure = prompt(`Xoá VĨNH VIỄN ${selectedTrash.size} key — KHÔNG THỂ HOÀN TÁC. Gõ "DELETE" để xác nhận:`);
@@ -1071,7 +1047,6 @@ async function deleteForever() {
     loadTrash();
   } catch (e) { toast('Lỗi: ' + e.message, true); }
 }
-
 async function loadAuditLog() {
   try {
     const rows = await api('GET', '/admin/audit-log?limit=150');
@@ -1083,7 +1058,6 @@ async function loadAuditLog() {
       </div>`).join('') || '<p class="muted">Chưa có hành động nào được ghi nhận.</p>';
   } catch (e) { toast('Lỗi tải nhật ký: ' + e.message, true); }
 }
-
 async function editNotes(preview, el) {
   const current = el.textContent.startsWith('+') ? '' : el.textContent;
   const full = prompt(`Nhập đầy đủ key kết thúc "...${preview}" để xác nhận sửa ghi chú:`);
@@ -1093,7 +1067,6 @@ async function editNotes(preview, el) {
   try { await api('POST', '/admin/keys/notes', { licenseKey: full.trim(), notes }); toast('Đã cập nhật ghi chú'); loadAll(); }
   catch (e) { toast('Lỗi: ' + e.message, true); }
 }
-
 async function revoke(preview) {
   const full = prompt(`Nhập đầy đủ key kết thúc "...${preview}" để xác nhận thu hồi:`);
   if (!full) return;
@@ -1106,7 +1079,6 @@ async function unrevoke(preview) {
   try { await api('POST', '/admin/keys/unrevoke', { licenseKey: full.trim() }); toast('Đã kích hoạt lại'); loadAll(); }
   catch (e) { toast('Lỗi: ' + e.message, true); }
 }
-
 async function createKey() {
   const toolId = document.getElementById('f_tool').value.trim();
   if (!toolId) { toast('Nhập Tool ID', true); return; }
@@ -1129,7 +1101,6 @@ async function createKey() {
     loadAll();
   } catch (e) { toast('Lỗi tạo key: ' + e.message, true); }
 }
-
 async function cleanAll() {
   const v = document.getElementById('cleanConfirm').value.trim();
   if (v !== 'DELETE_EVERYTHING') { toast('Gõ đúng "DELETE_EVERYTHING" để xác nhận', true); return; }
@@ -1137,16 +1108,16 @@ async function cleanAll() {
   try { await api('POST', '/admin/clean-all', { confirm: 'DELETE_EVERYTHING' }); toast('Đã xoá toàn bộ database'); document.getElementById('cleanConfirm').value=''; loadAll(); }
   catch (e) { toast('Lỗi: ' + e.message, true); }
 }
-
 const urlInputEl = document.getElementById('urlInput');
 if (SERVER) urlInputEl.value = SERVER;
 if (SERVER && SECRET) boot(); else document.getElementById('gate').style.display = 'block';
 </script>
 </body>
 </html>
-</file>
+````
 
-<file path="package.json">
+## File: package.json
+````json
 {
   "name": "ravenhubz-license-server",
   "version": "2.0.0",
@@ -1163,9 +1134,10 @@ if (SERVER && SECRET) boot(); else document.getElementById('gate').style.display
     "express": "^4.19.2"
   }
 }
-</file>
+````
 
-<file path="README.md">
+## File: README.md
+````markdown
 # ravenhubz License System
 
 Hệ thống license key cho tool Node.js: gắn HWID, thu hồi từng key từ xa (gần real-time),
@@ -1398,9 +1370,10 @@ khoản mới) khỏi danh sách.
 - Render free: ngủ sau 15 phút không traffic, cold start 30-60s. Self-ping (mặc định 5
   phút) giảm tần suất ngủ nhưng không loại bỏ hoàn toàn.
 - Turso free: 9GB, 500 DB, 1 tỷ row reads/tháng — dư dùng cho quy mô vài trăm key.
-</file>
+````
 
-<file path="db.cjs">
+## File: db.cjs
+````javascript
 // db.cjs — Async database layer dùng @libsql/client (Turso / local file đều được).
 // Env vars:
 //   TURSO_URL   = libsql://xxx.turso.io (production) | file:./dev.db (local dev)
@@ -1648,9 +1621,10 @@ module.exports = {
   updateNotes, cleanAll, logAudit, getAuditLog,
   bulkSetStatusByIds, bulkTrashByIds, bulkRestoreByIds, bulkDeleteForeverByIds,
 };
-</file>
+````
 
-<file path="server.cjs">
+## File: server.cjs
+````javascript
 // server.cjs — ravenhubz License Server v2
 // Tối ưu cho Render / Railway / bất kỳ free Node.js hosting nào + Turso DB
 'use strict';
@@ -2009,6 +1983,4 @@ async function start() {
 }
 
 start().catch(e => { console.error('💥 Startup failed:', e); process.exit(1); });
-</file>
-
-</files>
+````

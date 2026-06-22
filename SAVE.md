@@ -10,3 +10,6 @@ PRIVATE_KEY_PEM=-----BEGIN PRIVATE KEY-----\nMC4CAQAwBQYDK2VwBCIEIJRHwrO27tnlGJa
 PUBLIC_KEY_PEM=-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAwoQL/SxFFJis49y2XdMycfc5cRcRWqax3UKB2OxB8l8=\n-----END PUBLIC KEY-----\n
 
 ⚠️  Lưu PRIVATE_KEY_PEM ở chỗ an toàn riêng. Mất key = mọi token cũ không dùng được nữa.                                                                                                                                         10:14
+
+// npx repomix --style markdown --remove-comments --remove-empty-lines 
+// ("xml" | "markdown" | "json" | "plain")
