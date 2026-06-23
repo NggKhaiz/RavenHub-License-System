@@ -12,4 +12,11 @@ PUBLIC_KEY_PEM=-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAwoQL/SxFFJis49y2XdMyc
 ⚠️  Lưu PRIVATE_KEY_PEM ở chỗ an toàn riêng. Mất key = mọi token cũ không dùng được nữa.                                                                                                                                         10:14
 
 // npx repomix --style markdown --remove-comments --remove-empty-lines 
+// npx repomix --remove-comments --remove-empty-lines --style markdown --copy
 // ("xml" | "markdown" | "json" | "plain")
+
+// SKILL.md Config Dòng đầu :
+---
+name: my-project-skill
+description: Codebase context for Claude
+---
