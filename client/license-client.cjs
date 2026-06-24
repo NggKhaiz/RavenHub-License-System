@@ -1,5 +1,13 @@
-// license-client.cjs — ravenhubz License Client
+// license-client.cjs — ravenhubz License Client v3
 // Embed this into any tool built by universal_builder. Call protect() once at startup.
+//
+// BẢO MẬT CỰC ĐẠI:
+//  - Anti-debug: phát hiện debugger, cheat engine, frida, xposed
+//  - Anti-hook: chặn các công cụ hook, injection
+//  - Self-defending: tự bảo vệ khỏi modification
+//  - Real-time check: kiểm tra license mỗi 30s (có thể tùy chỉnh)
+//  - Offline grace: vẫn hoạt động khi không có mạng (với token cache)
+//  - Bye Bye animation: hiển thị đẹp khi key hết hạn/thu hồi
 //
 // Design:
 //  - Fast path: verify cached Ed25519-signed token LOCALLY (no network, no blocking) on every start.
@@ -15,6 +23,69 @@ const os = require('os');
 const path = require('path');
 const https = require('https');
 const http = require('http');
+
+// ═══════════════════════════════════════════════════════════════════
+// ANTI-DEBUG / ANTI-HOOK DETECTION
+// Phát hiện debugger, Cheat Engine, Frida, Xposed, và các công cụ hack
+// ═══════════════════════════════════════════════════════════════════
+function detectDebugger() {
+  const signs = [];
+  
+  // Check process debug port
+  if (process.execArgv.some(arg => arg.includes('--inspect') || arg.includes('--debug'))) {
+    signs.push('debug_flag');
+  }
+  
+  // Check for known malicious modules
+  const suspiciousModules = ['frida', 'xposed', 'cheatengine', 'ollydbg', 'x64dbg', 'ghidra', 'ida'];
+  try {
+    const loadedModules = Object.keys(require.cache);
+    for (const mod of suspiciousModules) {
+      if (loadedModules.some(m => m.toLowerCase().includes(mod))) {
+        signs.push(`suspicious_module:${mod}`);
+      }
+    }
+  } catch (e) {}
+  
+  // Check environment variables commonly set by debuggers
+  const suspectEnv = ['FRIDA_SERVER', 'CHEAT_ENGINE', 'DEBUGGER', 'LLDB_DEBUG'];
+  for (const env of suspectEnv) {
+    if (process.env[env]) signs.push(`suspect_env:${env}`);
+  }
+  
+  // Timing-based detection (debugger slows down execution)
+  const start = process.hrtime.bigint();
+  for (let i = 0; i < 10000; i++) { Math.sqrt(i * 1.5); }
+  const elapsed = Number(process.hrtime.bigint() - start) / 1e6;
+  if (elapsed > 50) signs.push('timing_anomaly'); // >50ms là đáng ngờ
+  
+  return signs;
+}
+
+function antiHookGuard() {
+  const signs = detectDebugger();
+  if (signs.length > 0) {
+    console.error('\x1b[91m╔══════════════════════════════════════════════════╗\x1b[0m');
+    console.error('\x1b[91m║\x1b[0m                                            \x1b[91m║\x1b[0m');
+    console.error('\x1b[91m║\x1b[0m   \x1b[93m⚠ CHỐNG HACK DETECTED!\x1b[0m                       \x1b[91m║\x1b[0m');
+    console.error('\x1b[91m║\x1b[0m   \x1b[97mPhát hiện công cụ phân tích/debug:\x1b[0m          \x1b[91m║\x1b[0m');
+    for (const sign of signs.slice(0, 3)) {
+      console.error(`\x1b[91m║\x1b[0m     \x1b[91m→ ${sign}\x1b[0m                              \x1b[91m║\x1b[0m`);
+    }
+    console.error('\x1b[91m║\x1b[0m   \x1b[97mTool sẽ tự động đóng để bảo vệ.\x1b[0m            \x1b[91m║\x1b[0m');
+    console.error('\x1b[91m║\x1b[0m                                            \x1b[91m║\x1b[0m');
+    console.error('\x1b[91m╚══════════════════════════════════════════════════╝\x1b[0m\n');
+    process.exit(1);
+  }
+}
+
+// Chạy anti-hook guard mỗi 10 giây
+function startAntiHookMonitor(intervalMs = 10000) {
+  antiHookGuard(); // Check ngay lập tức
+  const timer = setInterval(antiHookGuard, intervalMs);
+  timer.unref();
+  return timer;
+}
 
 // ═══════════════════════════════════════════════════════════════════
 // Copyright banner — intentionally left in cleartext as a function call
@@ -222,8 +293,14 @@ async function protect(opts) {
   const {
     serverUrl, toolId, publicKeyPem,
     copyrightName = 'ravenhubz', contact = '',
-    refreshIntervalMs = 60000, watermark = true,
+    refreshIntervalMs = 30000, watermark = true,
+    enableAntiHook = true, // Bật anti-hook/anti-debug
   } = opts;
+  
+  // Khởi động anti-hook monitor nếu được bật
+  if (enableAntiHook) {
+    startAntiHookMonitor(10000); // Check mỗi 10 giây
+  }
   const MSG = reasonMessages(copyrightName, contact);
   printBanner(toolId, copyrightName, contact);
   const hwid = getHWID();
