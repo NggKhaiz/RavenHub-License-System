@@ -3,6 +3,7 @@
 //   TURSO_URL   = libsql://xxx.turso.io (production) | file:./dev.db (local dev)
 //   TURSO_TOKEN = <turso auth token>   (chỉ cần cho libsql://, không cần cho file:)
 'use strict';
+require('dotenv').config();
 const crypto = require('crypto');
 const { createClient } = require('@libsql/client');
 
