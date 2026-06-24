@@ -1,0 +1,15 @@
+{
+  "name": "ravenhubz-build-tool",
+  "version": "2.0.0",
+  "description": "Build protected Node.js tools with license integration",
+  "main": "build-protected.cjs",
+  "scripts": {
+    "build": "node build-protected.cjs"
+  },
+  "engines": { "node": ">=18.x" },
+  "devDependencies": {
+    "esbuild": "^0.24.0",
+    "javascript-obfuscator": "^4.1.1",
+    "@yao-pkg/pkg": "^6.0.0"
+  }
+}

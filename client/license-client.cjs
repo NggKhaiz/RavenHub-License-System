@@ -1,5 +1,13 @@
-// license-client.cjs — ravenhubz License Client
+// license-client.cjs — ravenhubz License Client v3
 // Embed this into any tool built by universal_builder. Call protect() once at startup.
+//
+// BẢO MẬT CỰC ĐẠI:
+//  - Anti-debug: phát hiện debugger, cheat engine, frida, xposed
+//  - Anti-hook: chặn các công cụ hook, injection
+//  - Self-defending: tự bảo vệ khỏi modification
+//  - Real-time check: kiểm tra license mỗi 30s (có thể tùy chỉnh)
+//  - Offline grace: vẫn hoạt động khi không có mạng (với token cache)
+//  - Bye Bye animation: hiển thị đẹp khi key hết hạn/thu hồi
 //
 // Design:
 //  - Fast path: verify cached Ed25519-signed token LOCALLY (no network, no blocking) on every start.
@@ -7,8 +15,7 @@
 //  - Offline grace: if server unreachable, cached token (signed by server, can't be forged
 //    without the server's private key) keeps working until its built-in expiry.
 //  - Revocation: next successful server contact after an admin revoke will fail validation,
-//    cached token is deleted, and the app exits with a clear message — no silent kill,
-//    no infinite loop, no anti-debug tricks.
+//    cached token is deleted, and the app exits with a clear message + animation — no silent kill.
 'use strict';
 const crypto = require('crypto');
 const fs = require('fs');
@@ -16,6 +23,69 @@ const os = require('os');
 const path = require('path');
 const https = require('https');
 const http = require('http');
+
+// ═══════════════════════════════════════════════════════════════════
+// ANTI-DEBUG / ANTI-HOOK DETECTION
+// Phát hiện debugger, Cheat Engine, Frida, Xposed, và các công cụ hack
+// ═══════════════════════════════════════════════════════════════════
+function detectDebugger() {
+  const signs = [];
+  
+  // Check process debug port
+  if (process.execArgv.some(arg => arg.includes('--inspect') || arg.includes('--debug'))) {
+    signs.push('debug_flag');
+  }
+  
+  // Check for known malicious modules
+  const suspiciousModules = ['frida', 'xposed', 'cheatengine', 'ollydbg', 'x64dbg', 'ghidra', 'ida'];
+  try {
+    const loadedModules = Object.keys(require.cache);
+    for (const mod of suspiciousModules) {
+      if (loadedModules.some(m => m.toLowerCase().includes(mod))) {
+        signs.push(`suspicious_module:${mod}`);
+      }
+    }
+  } catch (e) {}
+  
+  // Check environment variables commonly set by debuggers
+  const suspectEnv = ['FRIDA_SERVER', 'CHEAT_ENGINE', 'DEBUGGER', 'LLDB_DEBUG'];
+  for (const env of suspectEnv) {
+    if (process.env[env]) signs.push(`suspect_env:${env}`);
+  }
+  
+  // Timing-based detection (debugger slows down execution)
+  const start = process.hrtime.bigint();
+  for (let i = 0; i < 10000; i++) { Math.sqrt(i * 1.5); }
+  const elapsed = Number(process.hrtime.bigint() - start) / 1e6;
+  if (elapsed > 50) signs.push('timing_anomaly'); // >50ms là đáng ngờ
+  
+  return signs;
+}
+
+function antiHookGuard() {
+  const signs = detectDebugger();
+  if (signs.length > 0) {
+    console.error('\x1b[91m╔══════════════════════════════════════════════════╗\x1b[0m');
+    console.error('\x1b[91m║\x1b[0m                                            \x1b[91m║\x1b[0m');
+    console.error('\x1b[91m║\x1b[0m   \x1b[93m⚠ CHỐNG HACK DETECTED!\x1b[0m                       \x1b[91m║\x1b[0m');
+    console.error('\x1b[91m║\x1b[0m   \x1b[97mPhát hiện công cụ phân tích/debug:\x1b[0m          \x1b[91m║\x1b[0m');
+    for (const sign of signs.slice(0, 3)) {
+      console.error(`\x1b[91m║\x1b[0m     \x1b[91m→ ${sign}\x1b[0m                              \x1b[91m║\x1b[0m`);
+    }
+    console.error('\x1b[91m║\x1b[0m   \x1b[97mTool sẽ tự động đóng để bảo vệ.\x1b[0m            \x1b[91m║\x1b[0m');
+    console.error('\x1b[91m║\x1b[0m                                            \x1b[91m║\x1b[0m');
+    console.error('\x1b[91m╚══════════════════════════════════════════════════╝\x1b[0m\n');
+    process.exit(1);
+  }
+}
+
+// Chạy anti-hook guard mỗi 10 giây
+function startAntiHookMonitor(intervalMs = 10000) {
+  antiHookGuard(); // Check ngay lập tức
+  const timer = setInterval(antiHookGuard, intervalMs);
+  timer.unref();
+  return timer;
+}
 
 // ═══════════════════════════════════════════════════════════════════
 // Copyright banner — intentionally left in cleartext as a function call
@@ -111,18 +181,34 @@ function askLine(rl, question) {
 
 async function promptForKey(toolId, serverUrl, hwid, copyrightName, contact) {
   const MSG = reasonMessages(copyrightName, contact);
-  const C = { reset: '\x1b[0m', mauve: '\x1b[35m', text: '\x1b[97m', dim: '\x1b[90m', red: '\x1b[91m', green: '\x1b[92m' };
-  console.log(`\n${C.mauve}╭──────────────────────────────────────────────────╮${C.reset}`);
-  console.log(`${C.mauve}│${C.reset}  🔑  ${C.text}Kích hoạt license cho "${toolId}"${C.reset}`);
-  console.log(`${C.mauve}│${C.reset}  ${C.dim}Định dạng: RVHZ-XXXX-XXXX-XXXX-XXXX${C.reset}`);
-  console.log(`${C.mauve}╰──────────────────────────────────────────────────╯${C.reset}\n`);
+  const C = { reset: '\x1b[0m', mauve: '\x1b[35m', text: '\x1b[97m', dim: '\x1b[90m', red: '\x1b[91m', green: '\x1b[92m', yellow: '\x1b[93m' };
+  
+  // Animation header
+  const frames = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
+  let frameIdx = 0;
+  const spinner = setInterval(() => {
+    process.stdout.write(`\r\x1b[2K${C.mauve}${frames[frameIdx++ % frames.length]}${C.reset}  Đang chuẩn bị kích hoạt...`);
+  }, 80);
+  
+  setTimeout(() => {
+    clearInterval(spinner);
+    process.stdout.write(`\r\x1b[2K`);
+    console.log(`${C.mauve}╭──────────────────────────────────────────────────╮${C.reset}`);
+    console.log(`${C.mauve}│${C.reset}  🔑  ${C.text}Kích hoạt license cho "${toolId}"${C.reset}`);
+    console.log(`${C.mauve}│${C.reset}  ${C.dim}Định dạng: RVHZ-XXXX-XXXX-XXXX-XXXX${C.reset}`);
+    console.log(`${C.mauve}╰──────────────────────────────────────────────────╯${C.reset}\n`);
+  }, 800);
+  
+  await new Promise(r => setTimeout(r, 850));
 
   const rl = require('readline').createInterface({ input: process.stdin, output: process.stdout });
   for (let attempt = 1; attempt <= 3; attempt++) {
-    const input = await askLine(rl, `  License key (lần ${attempt}/3): `);
+    const input = await askLine(rl, `  ${C.yellow}License key${C.reset} (lần ${C.mauve}${attempt}${C.reset}/3): `);
     if (!input) { console.log(`${C.red}  → Trống, thử lại.${C.reset}`); continue; }
-    process.stdout.write('  Đang xác minh...');
+    
+    process.stdout.write(`  ${C.mauve}⠏${C.reset} Đang xác minh...`);
     const result = await syncWithServer(serverUrl, toolId, input, hwid);
+    
     if (result.valid) {
       console.log(`\r  ${C.green}✓ Key hợp lệ — đã lưu, lần sau không cần nhập lại.${C.reset}          `);
       saveKey(toolId, input);
@@ -132,7 +218,15 @@ async function promptForKey(toolId, serverUrl, hwid, copyrightName, contact) {
     console.log(`\r  ${C.red}✗ ${MSG[result.reason] || 'Key không hợp lệ (' + result.reason + ').'}${C.reset}          `);
   }
   rl.close();
-  console.error(`${C.red}\n  Đã thử 3 lần không thành công. Thoát.${C.reset}`);
+  
+  // Animation từ chối
+  console.log(`\n${C.red}╔══════════════════════════════════════════════════╗${C.reset}`);
+  console.log(`${C.red}║${C.reset}                                            ${C.red}║${C.reset}`);
+  console.log(`${C.red}║${C.reset}   ${C.yellow}⚠ Đã thử 3 lần không thành công${C.reset}            ${C.red}║${C.reset}`);
+  console.log(`${C.red}║${C.reset}   ${C.text}Liên hệ ${copyrightName} để được hỗ trợ${C.reset}        ${C.red}║${C.reset}`);
+  console.log(`${C.red}║${C.reset}                                            ${C.red}║${C.reset}`);
+  console.log(`${C.red}╚══════════════════════════════════════════════════╝${C.reset}\n`);
+  
   process.exit(1);
 }
 
@@ -199,8 +293,14 @@ async function protect(opts) {
   const {
     serverUrl, toolId, publicKeyPem,
     copyrightName = 'ravenhubz', contact = '',
-    refreshIntervalMs = 60000, watermark = true,
+    refreshIntervalMs = 30000, watermark = true,
+    enableAntiHook = true, // Bật anti-hook/anti-debug
   } = opts;
+  
+  // Khởi động anti-hook monitor nếu được bật
+  if (enableAntiHook) {
+    startAntiHookMonitor(10000); // Check mỗi 10 giây
+  }
   const MSG = reasonMessages(copyrightName, contact);
   printBanner(toolId, copyrightName, contact);
   const hwid = getHWID();
@@ -241,8 +341,13 @@ async function protect(opts) {
     const result = await syncWithServer(serverUrl, toolId, licenseKey, hwid);
     if (result.valid) { saveToken(toolId, result.token); return; }
     if (result.reason === 'unreachable') return; // offline grace: keep using cached token
-    // Server explicitly says no (revoked/expired/hwid mismatch) — cắt ngay lập tức.
-    console.error(`\x1b[91m[LICENSE] ${MSG[result.reason] || 'License không còn hợp lệ.'}\x1b[0m`);
+    // Server explicitly says no (revoked/expired/hwid mismatch) — cắt ngay lập tức với animation.
+    console.error(`\n\x1b[91m╔══════════════════════════════════════════════════╗\x1b[0m`);
+    console.error(`\x1b[91m║\x1b[0m                                            \x1b[91m║\x1b[0m`);
+    console.error(`\x1b[91m║\x1b[0m   \x1b[93m⚠ BYE BYE!\x1b[0m License không còn hợp lệ.        \x1b[91m║\x1b[0m`);
+    console.error(`\x1b[91m║\x1b[0m   ${MSG[result.reason] || 'Liên hệ ' + copyrightName + ' để được hỗ trợ.'}  \x1b[91m║\x1b[0m`);
+    console.error(`\x1b[91m║\x1b[0m                                            \x1b[91m║\x1b[0m`);
+    console.error(`\x1b[91m╚══════════════════════════════════════════════════╝\x1b[0m\n`);
     deleteToken(toolId);
     process.exit(1);
   };

@@ -1,16 +1,31 @@
 {
-  "name": "ravenhubz-license-server",
-  "version": "2.0.0",
-  "description": "ravenhubz license server — Render/Railway ready, Turso DB, web dashboard",
+  "name": "ravenhubz-license-system",
+  "version": "3.0.0",
+  "description": "Hệ thống license với web dashboard, TUI check key, obfuscation maximum, auto upload catbox.moe",
   "main": "server.cjs",
   "scripts": {
     "start": "node server.cjs",
-    "genkeys": "node crypto-keys.cjs",
-    "cli": "node admin-cli.cjs"
+    "dev": "node --watch server.cjs",
+    "build": "cd build-tool && node build-protected.cjs",
+    "admin": "node admin-cli.cjs"
   },
-  "engines": { "node": "22.x" },
   "dependencies": {
     "@libsql/client": "^0.14.0",
-    "express": "^4.19.2"
-  }
+    "axios": "^1.18.1",
+    "cors": "^2.8.6",
+    "crypto-js": "^4.2.0",
+    "dotenv": "^17.4.2",
+    "express": "^4.22.2",
+    "form-data": "^4.0.6",
+    "javascript-obfuscator": "^5.4.3",
+    "node-fetch": "^3.3.2",
+    "sql.js": "^1.14.1",
+    "uuid": "^14.0.1"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC"
 }

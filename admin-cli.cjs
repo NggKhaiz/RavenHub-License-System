@@ -1,112 +1,176 @@
 #!/usr/bin/env node
-// admin-cli.cjs — Quản lý license key từ xa qua HTTP admin API.
-// Dùng:
-//   node admin-cli.cjs create --tool m2_tool --customer "Nguyen Van A" --max 1 --days 365
-//   node admin-cli.cjs revoke --key RVHZ-XXXX-XXXX-XXXX-XXXX
-//   node admin-cli.cjs unrevoke --key RVHZ-XXXX-XXXX-XXXX-XXXX
-//   node admin-cli.cjs reset-hwid --key RVHZ-... --hwid abc123
-//   node admin-cli.cjs list
-//   node admin-cli.cjs activations --key RVHZ-...
-//
-// Env: LICENSE_SERVER_URL (default http://localhost:4170), ADMIN_SECRET (required)
+// admin-cli.cjs — CLI quản lý license keys (tạo key, revoke, unrevoke, reset HWID, xem stats)
 'use strict';
+const crypto = require('crypto');
+const http = require('http');
+const https = require('https');
 
-const SERVER = process.env.LICENSE_SERVER_URL || 'http://localhost:4170';
-const SECRET = process.env.ADMIN_SECRET;
+const SERVER_URL = process.env.LICENSE_SERVER_URL || 'http://localhost:4170';
+const ADMIN_SECRET = process.env.ADMIN_SECRET || (() => {
+  const fs = require('fs');
+  const path = require('path');
+  const f = path.join(__dirname, 'admin-secret.local');
+  if (fs.existsSync(f)) return fs.readFileSync(f, 'utf8').trim();
+  console.error('❌ Không tìm thấy ADMIN_SECRET. Set env var hoặc tạo file admin-secret.local');
+  process.exit(1);
+})();
 
-function parseArgs(argv) {
-  const out = { _: [] };
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
-    if (a.startsWith('--')) { out[a.slice(2)] = argv[i + 1]; i++; }
-    else out._.push(a);
-  }
-  return out;
+function post(path, body) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(path, SERVER_URL);
+    const transport = u.protocol === 'https:' ? https : http;
+    const data = Buffer.from(JSON.stringify(body));
+    const req = transport.request(u, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'content-length': data.length, 'x-admin-secret': ADMIN_SECRET },
+    }, res => {
+      let chunks = '';
+      res.on('data', c => chunks += c);
+      res.on('end', () => {
+        try { resolve({ status: res.statusCode, data: JSON.parse(chunks) }); }
+        catch (e) { reject(new Error('Bad JSON')); }
+      });
+    });
+    req.on('error', reject);
+    req.write(data);
+    req.end();
+  });
 }
 
-async function call(method, urlPath, body) {
-  if (!SECRET) {
-    console.error('❌ Set ADMIN_SECRET env var (same value as on the server) before using admin-cli.');
-    process.exit(1);
-  }
-  const res = await fetch(SERVER + urlPath, {
-    method,
-    headers: { 'content-type': 'application/json', 'x-admin-secret': SECRET },
-    body: body ? JSON.stringify(body) : undefined,
+function get(path) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(path, SERVER_URL);
+    const transport = u.protocol === 'https:' ? https : http;
+    const req = transport.get(u, { headers: { 'x-admin-secret': ADMIN_SECRET } }, res => {
+      let chunks = '';
+      res.on('data', c => chunks += c);
+      res.on('end', () => {
+        try { resolve({ status: res.statusCode, data: JSON.parse(chunks) }); }
+        catch (e) { reject(new Error('Bad JSON')); }
+      });
+    });
+    req.on('error', reject);
   });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) { console.error(`❌ HTTP ${res.status}:`, data); process.exit(1); }
-  return data;
 }
 
 async function main() {
-  const [cmd, ...rest] = process.argv.slice(2);
-  const args = parseArgs(rest);
+  const args = process.argv.slice(2);
+  const cmd = args[0];
+  
+  if (!cmd || cmd === 'help') {
+    console.log(`
+Usage: node admin-cli.cjs <command> [options]
 
-  switch (cmd) {
-    case 'create': {
-      const result = await call('POST', '/admin/keys', {
-        customerName: args.customer || null,
-        toolId: args.tool,
-        maxActivations: args.max ? parseInt(args.max, 10) : 1,
-        expiresInDays: args.days ? parseInt(args.days, 10) : null,
-      });
-      console.log('✅ Key created — LƯU NGAY, sẽ không hiện lại:');
-      console.log('   ' + result.rawKey);
-      console.log(`   tool=${result.toolId} maxActivations=${result.maxActivations} expiresAt=${result.expiresAt ? new Date(result.expiresAt).toISOString() : 'never'}`);
-      break;
-    }
-    case 'revoke': {
-      const r = await call('POST', '/admin/keys/revoke', { licenseKey: args.key });
-      console.log(r.ok ? '✅ Revoked' : '❌ Key not found');
-      break;
-    }
-    case 'unrevoke': {
-      const r = await call('POST', '/admin/keys/unrevoke', { licenseKey: args.key });
-      console.log(r.ok ? '✅ Unrevoked' : '❌ Key not found');
-      break;
-    }
-    case 'reset-hwid': {
-      const r = await call('POST', '/admin/keys/reset-hwid', { licenseKey: args.key, hwid: args.hwid });
-      console.log(r.ok ? '✅ HWID slot freed' : '⚠️  No matching activation found');
-      break;
-    }
-    case 'list': {
-      const rows = await call('GET', '/admin/keys');
-      console.table(rows.map(r => ({
-        preview: '...' + r.key_preview, customer: r.customer_name, tool: r.tool_id,
-        max: r.max_activations, status: r.status,
-        expires: r.expires_at ? new Date(r.expires_at).toISOString().slice(0, 10) : 'never',
-      })));
-      break;
-    }
-    case 'activations': {
-      const rows = await call('GET', `/admin/keys/${encodeURIComponent(args.key)}/activations`);
-      console.table(rows.map(r => ({
-        hwid: r.hwid,
-        activated: new Date(r.activated_at).toISOString(),
-        lastSeen: new Date(r.last_seen_at).toISOString(),
-      })));
-      break;
-    }
-    case 'notes': {
-      const r = await call('POST', '/admin/keys/notes', { licenseKey: args.key, notes: args.text || '' });
-      console.log(r.ok ? '✅ Notes updated' : '❌ Key not found');
-      break;
-    }
-    case 'clean-all': {
-      if (args.confirm !== 'DELETE_EVERYTHING') {
-        console.error('❌ Thêm --confirm DELETE_EVERYTHING để xác nhận xoá TOÀN BỘ database (không thể hoàn tác).');
-        process.exit(1);
+Commands:
+  create --tool <toolId> --customer <name> [--max <n>] [--days <n>]
+         Tạo key mới. Tool ID bắt buộc. Max activations mặc định = 1. Days trống = vĩnh viễn.
+  
+  list   Liệt kê tất cả keys đang hoạt động.
+  
+  stats  Xem thống kê tổng quan.
+  
+  revoke --key <RVHZ-...-XXXX>
+         Thu hồi key.
+  
+  unrevoke --key <RVHZ-...-XXXX>
+         Kích hoạt lại key đã thu hồi.
+  
+  reset-hwid --key <RVHZ-...-XXXX> --hwid <sha256>
+         Reset HWID cho key.
+  
+  trash  Xem thùng rác (keys đã soft-delete).
+
+Example:
+  node admin-cli.cjs create --tool m2_tool --customer "Nguyen Van A" --max 2 --days 30
+  node admin-cli.cjs revoke --key RVHZ-ABCD-EFGH-IJKL-MNOP
+`);
+    return;
+  }
+  
+  const parseArgs = () => {
+    const out = {};
+    for (let i = 1; i < args.length; i++) {
+      if (args[i].startsWith('--')) {
+        const k = args[i].slice(2);
+        out[k] = args[++i];
       }
-      await call('POST', '/admin/clean-all', { confirm: 'DELETE_EVERYTHING' });
-      console.log('✅ Đã xoá toàn bộ keys + activations.');
-      break;
     }
-    default:
-      console.log('Usage: node admin-cli.cjs <create|revoke|unrevoke|reset-hwid|notes|clean-all|list|activations> [--flags]');
-      process.exit(cmd ? 1 : 0);
+    return out;
+  };
+  
+  try {
+    if (cmd === 'create') {
+      const o = parseArgs();
+      if (!o.tool) throw new Error('Thiếu --tool <toolId>');
+      const res = await post('/admin/keys', {
+        toolId: o.tool,
+        customerName: o.customer || '',
+        maxActivations: parseInt(o.max, 10) || 1,
+        expiresInDays: o.days ? parseInt(o.days, 10) : null,
+      });
+      console.log('\n✅ Key mới được tạo:\n');
+      console.log(`  Raw Key: ${res.rawKey}`);
+      console.log(`  Preview: ...${res.keyPreview}`);
+      console.log(`  Tool:    ${res.toolId}`);
+      console.log(`  Max:     ${res.maxActivations} máy`);
+      console.log(`  Expires: ${res.expiresAt ? new Date(res.expiresAt).toLocaleString() : 'Vĩnh viễn'}\n`);
+    }
+    else if (cmd === 'list') {
+      const res = await get('/admin/keys');
+      if (!res.data || !res.data.length) { console.log('📭 Chưa có key nào'); return; }
+      console.log('\n📋 Danh sách keys:\n');
+      console.log('Preview | Tool          | Customer        | Status  | Activations | Expires');
+      console.log('────────┼───────────────┼─────────────────┼─────────┼─────────────┼──────────');
+      res.data.forEach(k => {
+        console.log(`...${k.key_preview.padEnd(4)} | ${(k.tool_id||'').padEnd(13)} | ${(k.customer_name||'—').padEnd(15)} | ${k.status.padEnd(7)} | ${k.activationCount}/${k.max_activations}         | ${k.expires_at ? new Date(k.expires_at).toLocaleDateString() : '∞'}`);
+      });
+      console.log('');
+    }
+    else if (cmd === 'stats') {
+      const res = await get('/admin/stats');
+      console.log('\n📊 Thống kê:\n');
+      console.log(`  Tổng keys:       ${res.data.totalKeys}`);
+      console.log(`  Active:          ${res.data.activeKeys}`);
+      console.log(`  Revoked:         ${res.data.revokedKeys}`);
+      console.log(`  Total Activations: ${res.data.totalActivations}`);
+      console.log(`  Trong thùng rác: ${res.data.trashedKeys || 0}\n`);
+    }
+    else if (cmd === 'revoke') {
+      const o = parseArgs();
+      if (!o.key) throw new Error('Thiếu --key <RVHZ-...>');
+      const res = await post('/admin/keys/revoke', { licenseKey: o.key });
+      console.log(res.ok ? `✅ Đã thu hồi key ...${o.key.slice(-4)}` : '❗ Không thành công');
+    }
+    else if (cmd === 'unrevoke') {
+      const o = parseArgs();
+      if (!o.key) throw new Error('Thiếu --key <RVHZ-...>');
+      const res = await post('/admin/keys/unrevoke', { licenseKey: o.key });
+      console.log(res.ok ? `✅ Đã kích hoạt lại key ...${o.key.slice(-4)}` : '❗ Không thành công');
+    }
+    else if (cmd === 'reset-hwid') {
+      const o = parseArgs();
+      if (!o.key || !o.hwid) throw new Error('Cần cả --key và --hwid');
+      const res = await post('/admin/keys/reset-hwid', { licenseKey: o.key, hwid: o.hwid });
+      console.log(res.ok ? `✅ Đã reset HWID cho key ...${o.key.slice(-4)}` : '❗ Không thành công');
+    }
+    else if (cmd === 'trash') {
+      const res = await get('/admin/keys/trash');
+      if (!res.data || !res.data.length) { console.log('🗑 Thùng rác trống'); return; }
+      console.log('\n🗑 Thùng rác:\n');
+      console.log('Preview | Tool          | Deleted At');
+      console.log('────────┼───────────────┼────────────────────');
+      res.data.forEach(k => {
+        console.log(`...${k.key_preview.padEnd(4)} | ${(k.tool_id||'').padEnd(13)} | ${new Date(k.deleted_at).toLocaleString()}`);
+      });
+      console.log('');
+    }
+    else {
+      console.log(`❗ Command "${cmd}" không hợp lệ. Chạy "node admin-cli.cjs help" để xem hướng dẫn.`);
+    }
+  } catch (e) {
+    console.error(`❌ Lỗi: ${e.message}`);
+    process.exit(1);
   }
 }
 
-main().catch(err => { console.error('💥', err.message); process.exit(1); });
+main();

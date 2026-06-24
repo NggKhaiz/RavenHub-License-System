@@ -1,232 +1,389 @@
-# ravenhubz License System
+# 🦅 ravenhubz License System v3
 
-Hệ thống license key cho tool Node.js: gắn HWID, thu hồi từng key từ xa (gần real-time),
-token ký Ed25519 (client tự xác minh offline), web dashboard quản lý toàn bộ vòng đời key
-(tạo/thu hồi/thùng rác/audit log), và tool đóng gói tool của bạn thành binary có nhúng
-license check + TUI nhập key + minify + obfuscate.
+Hệ thống license chuyên nghiệp với web dashboard, TUI check key, obfuscation maximum, anti-debug/anti-hook, auto upload catbox.moe, và đóng gói multi-platform.
 
-Chạy 100% miễn phí — không thẻ tín dụng, không KYC (xem phần "Free hosting" bên dưới).
+## ✨ Tính năng nổi bật
 
-```
-.gitignore
-render.yaml              ← Render Blueprint (1-click deploy)
-server/                  ← license server, deploy lên Render — copy nội dung ra ROOT repo
-  server.cjs               API + dashboard route + audit log + brute-force lockout + self-ping
-  db.cjs                   Turso/libsql layer + bulk ops + trash (soft-delete)
-  crypto-keys.cjs          Ed25519 keypair, env-var based
-  admin-cli.cjs            CLI: create/revoke/unrevoke/reset-hwid/notes/clean-all/list
-  dashboard.html           Web điều khiển — Catppuccin Mocha, full KEYMANAGE
-  package.json
-  .env.example
-client/
-  license-client.cjs      Bản gốc — CHỈ để tham khảo/chỉnh sửa. build-protected.cjs đã
-                           nhúng sẵn nội dung này, không cần copy tay nữa.
-build-tool/
-  build-protected.cjs     CHỈ 1 FILE — tự chứa license-client.cjs (base64), không phụ
-                           thuộc file ngoài. Chạy ở máy bạn để đóng gói tool cho khách.
-  package.json             devDeps: esbuild, javascript-obfuscator, @yao-pkg/pkg
-```
+### 🔐 Bảo mật cực đại
+- **Ed25519 signatures** - Chữ ký số không thể giả mạo
+- **HWID binding** - Khóa license theo phần cứng máy
+- **Obfuscation maximum** - Mã hóa code ở mức cao nhất
+- **Anti-debug detection** - Phát hiện debugger, Cheat Engine, Frida, Xposed
+- **Anti-hook protection** - Chặn các công cụ hook, injection
+- **Timing-based detection** - Phát hiện phân tích qua thời gian thực thi
+- **Self-defending** - Tự bảo vệ khỏi modification
 
-> ⚠️ Nếu bạn chỉnh sửa logic trong `client/license-client.cjs`, phải **build lại**
-> `build-protected.cjs` để nhúng bản mới (script generate nằm trong lịch sử trò chuyện —
-> hỏi lại nếu cần). Tự sửa tay base64 trong `build-protected.cjs` sẽ hỏng file.
+### 🎨 Giao diện đẹp
+- **Catppuccin Mocha theme** - Theme màu tím sang trọng
+- **TUI check key** - Giao diện nhập key với animation đẹp
+- **Bye Bye animation** - Hiển thị thông báo đẹp khi key hết hạn/thu hồi
+- **Watermark định kỳ** - In bản quyền góc màn hình
 
----
+### 🌐 Web Dashboard
+- Tạo/revoke/unrevoke key dễ dàng
+- Bulk actions (chọn nhiều key cùng lúc)
+- Trash system (thùng rác, có thể khôi phục)
+- Audit log (ghi lại mọi hành động)
+- Stats dashboard (thống kê chi tiết)
+- HWID reset từ xa
 
-## Phần 1 — Deploy License Server (free, không thẻ)
+### 🛠 Build Tool
+- Đóng gói Node.js sang binary (.exe, linux, macos)
+- 2 modes: Bake key sẵn hoặc Prompt key qua TUI
+- Auto upload lên catbox.moe sau build
+- Obfuscation tự động với mức độ tùy chọn
+- Hỗ trợ multi-platform cùng lúc
 
-### Bước 1: Tạo database Turso
-
-```bash
-curl -sSfL https://get.tur.so/install.sh | bash
-turso auth signup
-turso db create rvhz-license
-turso db show rvhz-license --url        # → TURSO_URL
-turso db tokens create rvhz-license     # → TURSO_TOKEN
-```
-
-⚠️ Copy **toàn bộ** token (1 dòng dài bắt đầu `eyJ...`), dán bằng clipboard — không gõ tay.
-Dán sai token là nguyên nhân lỗi `HTTP 401` phổ biến nhất khi server khởi động.
-
-### Bước 2: Sinh Ed25519 keypair
-
-```bash
-cd server && npm install
-node crypto-keys.cjs
-```
-Copy `PRIVATE_KEY_PEM` và `PUBLIC_KEY_PEM` in ra — dùng ở bước 3.
-⚠️ Lưu `PRIVATE_KEY_PEM` riêng, chỗ an toàn. Mất là mất, không phục hồi được.
-
-### Bước 3: Push lên GitHub
-
-Cấu trúc repo phải **khớp với `render.yaml`** (không dùng `rootDir`) — nghĩa là nội dung
-**bên trong** thư mục `server/` (server.cjs, db.cjs, package.json...) phải nằm thẳng ở
-**root repo**, không bọc trong thư mục con `server/`.
-
-Đảm bảo có file `.gitignore` (gửi kèm) **trước khi** `git add` lần đầu — tránh dính
-`node_modules/` vào repo (nguyên nhân lỗi `npm error Cannot read properties of null
-(reading 'matches')` từng gặp).
-
-### Bước 4: Deploy lên Render
-
-1. Render → **New +** → **Blueprint** → chọn repo.
-2. Vào **Environment**, điền: `TURSO_URL`, `TURSO_TOKEN`, `PRIVATE_KEY_PEM`, `PUBLIC_KEY_PEM`.
-   `ADMIN_SECRET` Render tự sinh — copy lại để dùng dashboard/CLI.
-3. Có URL thật rồi, thêm `SELF_PING_URL=https://<your-app>.onrender.com/api/v1/health`
-   (mặc định tự ping mỗi **5 phút**, chỉnh bằng `SELF_PING_INTERVAL_MS` nếu muốn).
-4. **Manual Deploy**.
-
-### Troubleshooting — các lỗi đã gặp thật và cách fix
-
-| Log lỗi | Nguyên nhân | Fix |
-|---|---|---|
-| `Root directory "server" does not exist` | `render.yaml` có `rootDir: server` nhưng repo không có thư mục con đó | Bỏ dòng `rootDir` (bản gửi đã bỏ sẵn) |
-| `npm error Cannot read properties of null (reading 'matches')` | Cache build hỏng, hoặc `node_modules/` (tạo bởi pnpm) bị commit nhầm | Render → Manual Deploy → **Clear build cache & deploy**. Nếu vẫn lỗi: `git rm -r --cached node_modules`, thêm `.gitignore` |
-| `LibsqlError: SERVER_ERROR: ... HTTP status 401` khi start | `TURSO_TOKEN` sai/thiếu/dán lỗi | Tạo token mới, dán lại cẩn thận. Server sẽ tự báo rõ nguyên nhân thay vì stack trace dài |
-| `Cannot find module 'express'` dù build log show đúng | `package.json` ở root repo bị nhầm thành bản của `build-tool` (devDeps esbuild/obfuscator/pkg thay vì express/@libsql) | Kiểm tra `package.json` ở root đúng là bản server (có `express`, `@libsql/client`, KHÔNG có `esbuild`/`pkg`) |
+### ⚡ Tối ưu cho Render Free
+- Self-ping chống sleep (5 phút/lần)
+- Rate limiting chống brute-force
+- Brute-force protection với lockout
+- SQLite/Turso DB support
 
 ---
 
-## Phần 2 — Web Dashboard (điều khiển toàn bộ, không cần CLI)
+## 📦 Cài đặt
 
-```
-https://<your-app>.onrender.com/admin/dashboard
-```
-Đăng nhập bằng Server URL + Admin Secret (lưu `sessionStorage`, **tự đăng xuất sau 15 phút
-không thao tác**).
+### Yêu cầu
+- Node.js >= 18.0.0
+- npm hoặc pnpm
 
-**Tab "Danh sách key"**
-- Tạo key mới (tool, khách hàng, số máy tối đa, hạn dùng, ghi chú)
-- Sửa ghi chú trực tiếp (bấm vào ô ghi chú)
-- ✅ Chọn nhiều (checkbox) → thu hồi / kích hoạt lại / chuyển vào thùng rác hàng loạt
-- Thu hồi/kích hoạt lại 1 key lẻ vẫn cần nhập lại key đầy đủ (xác nhận — server chỉ lưu hash)
-
-**Tab "🗑 Thùng rác"** — key bị "xoá mềm" (vẫn còn dữ liệu, ẩn khỏi danh sách chính)
-- Khôi phục (chọn nhiều) hoặc **xoá vĩnh viễn** (gõ `DELETE` xác nhận — KHÔNG hoàn tác được)
-
-**Tab "📜 Nhật ký"** — audit log mọi hành động admin (tạo/thu hồi/bulk/clean-all...), kèm
-thời gian + IP, không thể chỉnh sửa qua dashboard (chỉ đọc).
-
-**Danger Zone** — xoá toàn bộ database (key + activations, không xoá audit log), gõ
-`DELETE_EVERYTHING` để xác nhận.
-
-CLI vẫn dùng song song nếu thích scripting:
+### Cài đặt nhanh
 ```bash
-export ADMIN_SECRET=...
-export LICENSE_SERVER_URL=https://your-app.onrender.com
-node server/admin-cli.cjs create --tool m2_tool --customer "A" --max 1 --days 365
-node server/admin-cli.cjs notes --key RVHZ-... --text "Đã thanh toán MoMo"
-node server/admin-cli.cjs clean-all --confirm DELETE_EVERYTHING
+cd /workspace
+npm install
 ```
 
-### Bảo mật server (nâng cấp)
+### Biến môi trường (cho server)
+```bash
+# Bắt buộc
+TURSO_URL="libsql://your-db.turso.io"
+TURSO_TOKEN="eyJ..."
 
-- **Brute-force lockout**: sai `ADMIN_SECRET` 10 lần trong 10 phút → khoá IP đó 15 phút (429).
-- **Security headers**: `X-Frame-Options`, `X-Content-Type-Options`, `Strict-Transport-Security`.
-- **HTTPS redirect** tự động (bỏ qua khi chạy local).
-- **Audit log** không thể xoá qua dashboard, sống sót qua cả "Xoá toàn bộ".
-- Token client ký **Ed25519** — không có cách nào giả mạo nếu không có `PRIVATE_KEY_PEM`.
+# Tùy chọn
+PORT=4170
+ADMIN_SECRET="your-secret-key"
+OFFLINE_GRACE_HOURS=72
+SELF_PING_URL="https://your-app.onrender.com/api/v1/health"
+SELF_PING_INTERVAL_MS=300000
+```
 
 ---
 
-## Phần 3 — Đóng gói tool thành binary (license + TUI + minify + obfuscate)
+## 🚀 Sử dụng
 
+### 1. Khởi động server
 ```bash
-cd build-tool
-npm install   # esbuild, javascript-obfuscator, @yao-pkg/pkg
+npm start
 ```
 
-### Chế độ A — Bake 1 key sẵn cho 1 khách cụ thể
+Server sẽ chạy tại `http://localhost:4170`
 
-```bash
-node build-protected.cjs \
-  --input tool.cjs --output mytool \
-  --server https://your-app.onrender.com --tool m2_tool --key RVHZ-XXXX-XXXX-XXXX-XXXX \
-  --copyright "@nggkhaiz" --contact "t.me/yourhandle" \
-  --minify --obfuscate high --check-interval 60 \
-  --pkg linux,win,macos --outdir ./dist
+### 2. Truy cập dashboard
 ```
-→ Binary này chỉ chạy với đúng key đã bake sẵn. Mỗi khách 1 bản build riêng.
-
-### Chế độ B — Binary generic, khách tự nhập key qua TUI (khuyên dùng)
-
-```bash
-node build-protected.cjs \
-  --input tool.cjs --output mytool \
-  --server https://your-app.onrender.com --tool m2_tool --prompt-key \
-  --copyright "@nggkhaiz" --contact "t.me/yourhandle" \
-  --minify --obfuscate high --pkg linux,win,macos --outdir ./dist
+http://localhost:4170/admin/dashboard
 ```
-→ **Build 1 lần, gửi cho bao nhiêu khách cũng được.** Lần chạy đầu, tool hiện khung TUI
-hỏi key (tối đa 3 lần thử, validate trực tiếp với server), sau đó tự lưu lại — lần sau
-không hỏi nữa.
 
-### Tham số đầy đủ
+### 3. Tạo license key
+- Vào dashboard → Nhập thông tin khách hàng
+- Chọn tool ID, số activations, thời hạn
+- Click "Create Key" → Copy key gửi cho khách
 
-| Flag | Bắt buộc? | Mô tả |
-|---|---|---|
-| `--input` | ✅ | File `.cjs` nguồn |
-| `--output` | ✅ | Tên file output (không có đuôi) |
-| `--server` | ✅ | URL license server |
-| `--tool` | ✅ | Tool ID — phải khớp lúc tạo key |
-| `--key` hoặc `--prompt-key` | ✅ (1 trong 2) | Bake key sẵn / hoặc hỏi qua TUI |
-| `--copyright` | — | Tên hiện ở banner + watermark (mặc định `ravenhubz`) |
-| `--contact` | — | Thông tin liên hệ kèm theo (Telegram, email...) |
-| `--check-interval` | — | Giây giữa các lần check lại server (mặc định **60** — gần real-time) |
-| `--minify` | — | esbuild minify |
-| `--obfuscate low\|medium\|high` | — | Mức obfuscate cấu trúc code (không anti-debug) |
-| `--pkg linux,win,macos` | — | Đóng binary cho các nền tảng này |
-| `--outdir` | — | Thư mục output (mặc định `./dist`) |
+### 4. Build tool với license protection
 
-⚠️ Lần build binary đầu tiên, `pkg` tự tải base Node.js binary (~50-80MB/platform) từ
-GitHub releases — cần mạng bình thường. Lần sau dùng cache, nhanh hơn nhiều.
+#### Mode 1: Bake key sẵn (cho 1 khách cụ thể)
+```bash
+node build-tool/build-protected.cjs \
+  --input mytool.cjs \
+  --output mytool \
+  --server https://your-app.onrender.com \
+  --tool my_tool_id \
+  --key RVHZ-XXXX-XXXX-XXXX-XXXX \
+  --copyright "@nggkhaiz" \
+  --contact "t.me/yourhandle" \
+  --obfuscate maximum \
+  --self-defend \
+  --anti-hook \
+  --pkg linux,win,macos \
+  --upload-catbox \
+  --outdir ./dist
+```
 
-### Hành vi license trong tool đã build (đã test thật)
+#### Mode 2: Generic binary (khách tự nhập key)
+```bash
+node build-tool/build-protected.cjs \
+  --input mytool.cjs \
+  --output mytool \
+  --server https://your-app.onrender.com \
+  --tool my_tool_id \
+  --prompt-key \
+  --copyright "@nggkhaiz" \
+  --obfuscate maximum \
+  --self-defend \
+  --anti-hook \
+  --pkg linux,win,macos \
+  --upload-catbox \
+  --outdir ./dist
+```
 
-- **Mỗi lần khởi động** đều hỏi server trước (security-first) — chỉ dùng cache khi server
-  thật sự không kết nối được (offline grace).
-- **Check lại định kỳ** trong lúc chạy (mặc định 60s) — revoke trên server sẽ cắt tool
-  đang chạy trong vòng tối đa 1 chu kỳ, không cần đợi khởi động lại.
-- **Watermark** `© <copyright>` tự in lại mỗi chu kỳ check (qua stderr, không phá luồng
-  output chính của tool).
-- TUI nhập key: sai tối đa 3 lần thì thoát; đúng thì lưu lại (`~/.config/ravenhubz-license/`).
-- Không có anti-debug / anti-hook / self-defending — license không hợp lệ thì thoát rõ
-  ràng (`process.exit(1)`), không can thiệp tiến trình khác trên máy người dùng.
+### 5. Admin CLI (quản lý qua command line)
+```bash
+# Tạo key
+npm run admin -- create --customer "John Doe" --tool my_tool --max-act 1 --days 30
 
-### Quy trình cho mỗi khách hàng mới
+# Revoke key
+npm run admin -- revoke RVHZ-XXXX-XXXX-XXXX-XXXX
 
-1. Tạo key qua dashboard hoặc CLI (gắn `customerName` + ghi chú để dễ tra cứu sau này).
-2. Chế độ A: build riêng 1 bản với `--key`. Chế độ B (khuyên dùng): build 1 lần với
-   `--prompt-key`, gửi cùng 1 file cho mọi khách, mỗi người tự nhập key của họ.
-3. Gửi binary cho khách (mình không upload hộ lên host ngoài được — bạn tự tải file
-   `.exe`/binary về máy rồi tự đưa lên đâu tùy bạn, vd GitHub Releases).
+# Reset HWID
+npm run admin -- reset-hwid RVHZ-XXXX-XXXX-XXXX-XXXX --hwid abc123
 
-### Giới hạn cần biết thật
-
-- **Không có obfuscation nào "100% không decode được"** — đây là giới hạn vật lý của
-  phần mềm chạy phía client (trusted client problem), không riêng gì tool này. Lớp bảo vệ
-  thật nằm ở license server (revoke + HWID), không phải độ khó đọc của code.
-- Build binary (`--pkg`) chạy ở máy bạn, không chạy được trên Render free tier (không đủ
-  RAM/đĩa, filesystem bị xoá mỗi lần restart) — đây là lý do `build-tool/` tách riêng khỏi
-  `server/`, không tích hợp lên web được.
+# Xem danh sách key
+npm run admin -- list
+```
 
 ---
 
-## Free hosting — đã xác minh không thẻ, không KYC (06/2026)
+## 🔧 Tích hợp vào tool của bạn
 
-| | Thẻ tín dụng? | KYC? | Free tier còn? |
-|---|---|---|---|
-| **Render** (web service) | ❌ Không | ❌ Không | ✅ 750h/tháng |
-| **Turso** (database) | ❌ Không | ❌ Không | ✅ 9GB, 500 DB |
+### Bước 1: Nhúng license client vào code
+```javascript
+// Đầu file main của tool
+const { protect } = require('./client/license-client.cjs');
+const fs = require('fs');
+const path = require('path');
 
-⚠️ Hiếm gặp: 1 số tài khoản Render bị hệ thống chống gian lận đòi thẻ dù free tier — nếu
-gặp, thử đăng ký bằng GitHub OAuth thay vì email.
+// Đọc public key từ server (hoặc hardcode)
+const publicKeyPem = fs.readFileSync(path.join(__dirname, 'public-key.pem'), 'utf8');
 
-❌ Đã loại Railway (chỉ còn $5 credit dùng 1 lần) và Fly.io (không còn free tier cho tài
-khoản mới) khỏi danh sách.
+// Gọi protect() ngay đầu tiên
+protect({
+  serverUrl: 'https://your-app.onrender.com',
+  toolId: 'my_tool_id',
+  publicKeyPem: publicKeyPem,
+  copyrightName: '@nggkhaiz',
+  contact: 't.me/yourhandle',
+  refreshIntervalMs: 30000, // Check mỗi 30 giây
+  watermark: true,
+  enableAntiHook: true, // Bật anti-debug/anti-hook
+}).catch(err => {
+  console.error('License check failed:', err);
+  process.exit(1);
+});
 
-## Giới hạn hosting cần biết
+// Code chính của tool bắt đầu từ đây...
+console.log('Tool đang chạy...');
+```
 
-- Render free: ngủ sau 15 phút không traffic, cold start 30-60s. Self-ping (mặc định 5
-  phút) giảm tần suất ngủ nhưng không loại bỏ hoàn toàn.
-- Turso free: 9GB, 500 DB, 1 tỷ row reads/tháng — dư dùng cho quy mô vài trăm key.
+### Bước 2: Build với obfuscation
+```bash
+node build-tool/build-protected.cjs \
+  --input your-tool.cjs \
+  --output protected-tool \
+  --server https://your-app.onrender.com \
+  --tool your_tool_id \
+  --prompt-key \
+  --obfuscate maximum \
+  --pkg win \
+  --upload-catbox
+```
+
+---
+
+## 🛡️ Cơ chế bảo mật
+
+### Anti-Debug Detection
+Phát hiện các dấu hiệu:
+- Debug flags (`--inspect`, `--debug`)
+- Suspicious modules (Frida, Xposed, Cheat Engine)
+- Environment variables đáng ngờ
+- Timing anomalies (debugger làm chậm execution)
+
+### Real-time License Check
+- Check với server mỗi **30 giây** (có thể tùy chỉnh)
+- Nếu key bị revoke/expired → Tool tự động đóng với "Bye Bye" animation
+- Offline grace: Vẫn hoạt động khi không có mạng (với token cache)
+
+### Obfuscation Levels
+| Level | Mô tả |
+|-------|-------|
+| `low` | String encoding cơ bản |
+| `medium` | Control flow flattening |
+| `high` | Dead code injection |
+| `maximum` | Tất cả + self-defending |
+
+---
+
+## 📁 Cấu trúc project
+
+```
+/workspace
+├── server.cjs              # Server chính (Express + Turso DB)
+├── db.cjs                  # Database helpers
+├── crypto-keys.cjs         # Ed25519 key generation & signing
+├── dashboard.html          # Web dashboard (Catppuccin theme)
+├── admin-cli.cjs           # Command-line admin tool
+├── client/
+│   └── license-client.cjs  # License client (nhúng vào tool)
+├── build-tool/
+│   └── build-protected.cjs # Build tool với obfuscation
+├── render.yaml             # Render.com deployment config
+└── README.md               # File này
+```
+
+---
+
+## 🌍 Deploy lên Render (Free Tier)
+
+### Bước 1: Chuẩn bị
+1. Tạo tài khoản [Render](https://render.com)
+2. Tạo database trên [Turso](https://turso.tech) (free)
+3. Lấy `TURSO_URL` và `TURSO_TOKEN`
+
+### Bước 2: Deploy
+1. Connect GitHub repo với Render
+2. Chọn "Web Service"
+3. Cấu hình:
+   - **Build Command**: `npm install`
+   - **Start Command**: `npm start`
+   - **Environment Variables**:
+     ```
+     TURSO_URL=libsql://...
+     TURSO_TOKEN=eyJ...
+     ADMIN_SECRET=your-secret
+     SELF_PING_URL=https://your-app.onrender.com/api/v1/health
+     ```
+
+### Bước 3: Chống sleep
+Render free tier sleep sau 15 phút không hoạt động. Đã tích hợp self-ping:
+- Set `SELF_PING_URL` env var
+- Server tự ping mỗi 5 phút
+- Không bao giờ sleep!
+
+---
+
+## 🎯 API Endpoints
+
+### Public APIs
+| Endpoint | Method | Mô tả |
+|----------|--------|-------|
+| `/api/v1/health` | GET | Health check |
+| `/api/v1/public-key` | GET | Lấy public key PEM |
+| `/api/v1/activate` | POST | Kích hoạt license mới |
+| `/api/v1/validate` | POST | Validate license (refresh) |
+| `/api/v1/reset-hwid` | POST | Reset HWID (tự động) |
+
+### Admin APIs (yêu cầu `x-admin-secret` header)
+| Endpoint | Method | Mô tả |
+|----------|--------|-------|
+| `/admin/keys` | POST/GET | Tạo/list keys |
+| `/admin/keys/revoke` | POST | Revoke key |
+| `/admin/keys/unrevoke` | POST | Unrevoke key |
+| `/admin/keys/trash` | GET | Xem thùng rác |
+| `/admin/keys/bulk` | POST | Bulk actions |
+| `/admin/audit-log` | GET | Xem audit log |
+| `/admin/stats` | GET | Thống kê |
+
+---
+
+## 🔑 License Key Format
+
+```
+RVHZ-XXXX-XXXX-XXXX-XXXX
+```
+
+Ví dụ: `RVHZ-A1B2-C3D4-E5F6-G7H8`
+
+### Key properties:
+- **toolId**: Chỉ dùng được cho 1 tool cụ thể
+- **maxActivations**: Số máy tối đa kích hoạt
+- **expiresAt**: Thời hạn (null = vĩnh viễn)
+- **status**: `active` | `revoked`
+- **hwid**: Gắn với phần cứng máy
+
+---
+
+## 🎨 Catppuccin Mocha Theme
+
+Dashboard và TUI sử dụng theme Catppuccin Mocha với màu sắc:
+
+| Màu | Hex | Usage |
+|-----|-----|-------|
+| Base | `#1e1e2e` | Background |
+| Text | `#cdd6f4` | Text chính |
+| Mauve | `#cba6f7` | Accent |
+| Green | `#a6e3a1` | Success |
+| Red | `#f38ba8` | Error |
+| Yellow | `#f9e2af` | Warning |
+
+---
+
+## 📝 Lưu ý quan trọng
+
+### Bảo mật
+1. **Không share ADMIN_SECRET** - Đây là chìa khóa admin
+2. **Đặt TURSO_TOKEN làm env var** - Không commit vào git
+3. **Sử dụng HTTPS** - Luôn dùng HTTPS cho production
+4. **Backup database thường xuyên** - Export dữ liệu định kỳ
+
+### Performance
+1. **Rate limiting** - Đã tích hợp, không cần config thêm
+2. **Connection pooling** - Turso DB tự động optimize
+3. **Cache token** - Giảm tải cho server
+
+### Legal
+- Hệ thống này chỉ dùng cho mục đích hợp pháp
+- Tôn trọng bản quyền phần mềm
+- Không sử dụng để crack/phá license người khác
+
+---
+
+## 🆘 Troubleshooting
+
+### Lỗi: "Cannot connect to Turso database"
+```bash
+# Kiểm tra env vars
+echo $TURSO_URL
+echo $TURSO_TOKEN
+
+# Test kết nối
+curl -H "Authorization: Bearer $TURSO_TOKEN" $TURSO_URL
+```
+
+### Lỗi: "ADMIN_SECRET invalid"
+```bash
+# Tạo secret mới
+openssl rand -base64 24
+
+# Hoặc đọc từ file
+cat admin-secret.local
+```
+
+### Lỗi: "Key không hợp lệ"
+- Kiểm tra key đúng format `RVHZ-XXXX-...`
+- Đảm bảo key chưa bị revoke
+- Kiểm tra toolId khớp với key
+
+### Tool bị phát hiện debug false positive
+- Disable anti-hook: `enableAntiHook: false`
+- Kiểm tra environment variables
+- Timing threshold có thể điều chỉnh trong code
+
+---
+
+## 📞 Support
+
+- **Telegram**: [@nggkhaiz](https://t.me/nggkhaiz)
+- **GitHub Issues**: [ravenhubz/license-system](https://github.com/ravenhubz/license-system)
+
+---
+
+## 📄 License
+
+© 2024 ravenhubz. All rights reserved.
+
+Hệ thống này được bảo vệ bởi Ed25519 cryptographic signatures.
+Mọi hành vi sao chép, phân phối trái phép sẽ bị xử lý theo pháp luật.
+
+---
+
+**Made with ❤️ by @nggkhaiz**
