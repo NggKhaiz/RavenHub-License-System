@@ -106,6 +106,7 @@
 
     <div class="tabs">
       <button class="tab-btn active" onclick="switchTab('keys')">Danh sách key</button>
+      <button class="tab-btn" onclick="switchTab('build')">🔨 Build Tool</button>
       <button class="tab-btn" onclick="switchTab('trash')">🗑 Thùng rác</button>
       <button class="tab-btn" onclick="switchTab('audit')">📜 Nhật ký</button>
     </div>
@@ -131,6 +132,63 @@
         </tr></thead>
         <tbody id="keysBody"></tbody>
       </table>
+    </div>
+
+    <div id="tab-build" class="tabview panel">
+      <div class="row" style="justify-content:space-between; margin-bottom:10px">
+        <h2 style="margin:0">🔨 Build & Protect Tool</h2>
+      </div>
+      <p class="muted" style="font-size:12px; margin-top:0">Upload source code Node.js, inject license protection, obfuscate và đóng gói thành binary. File sẽ tự động upload lên Catbox.moe.</p>
+      
+      <div class="row" style="flex-direction:column; gap:12px">
+        <textarea id="buildSource" placeholder="Paste source code Node.js của bạn vào đây (ví dụ: module.exports = { run: () => console.log('Hello') })" style="width:100%; min-height:200px; font-family:'Fira Code','JetBrains Mono',monospace; font-size:12px; padding:12px; background:var(--base); color:var(--text); border:1px solid var(--surface1); border-radius:8px"></textarea>
+        
+        <div class="row" style="flex-wrap:wrap">
+          <input id="buildToolId" placeholder="Tool ID (vd: my-awesome-tool)" style="width:180px">
+          <select id="buildOS" style="width:140px">
+            <option value="linux">Linux</option>
+            <option value="win">Windows (.exe)</option>
+            <option value="macos">macOS</option>
+          </select>
+          <select id="buildObfuscation" style="width:160px">
+            <option value="low">Low Obfuscation</option>
+            <option value="medium" selected>Medium Obfuscation</option>
+            <option value="high">High Obfuscation</option>
+            <option value="maximum">Maximum Protection</option>
+          </select>
+          <label style="display:flex; align-items:center; gap:6px; font-size:13px; cursor:pointer">
+            <input type="checkbox" id="buildBakeKey" style="width:auto">
+            Bake License Key
+          </label>
+          <input id="buildLicenseKey" placeholder="License Key (nếu bake)" style="width:200px" disabled>
+        </div>
+        
+        <button onclick="runBuild()" id="buildBtn" style="width:fit-content; padding:10px 20px; font-size:14px">🔨 Build & Upload to Catbox</button>
+      </div>
+      
+      <div id="buildProgress" style="display:none; margin-top:16px">
+        <div style="background:var(--surface0); border-radius:8px; padding:12px">
+          <div style="display:flex; justify-content:space-between; margin-bottom:8px">
+            <span id="buildStage" style="font-size:13px; font-weight:600; color:var(--blue)">Đang xử lý...</span>
+            <span id="buildStep" style="font-size:12px; color:var(--overlay0)">Step 1/5</span>
+          </div>
+          <div style="background:var(--base); border-radius:4px; height:8px; overflow:hidden">
+            <div id="buildBar" style="width:20%; height:100%; background:linear-gradient(90deg, var(--blue), var(--lavender)); transition:width 0.3s"></div>
+          </div>
+          <div id="buildLog" style="margin-top:12px; font-family:'Fira Code','JetBrains Mono',monospace; font-size:11px; color:var(--subtext0); max-height:150px; overflow-y:auto"></div>
+        </div>
+      </div>
+      
+      <div id="buildResult" style="display:none; margin-top:16px">
+        <div style="background:#1d3a2a; border:1px solid var(--green); border-radius:8px; padding:16px">
+          <h3 style="margin:0 0 8px; color:var(--green); font-size:14px">✅ Build thành công!</h3>
+          <p style="margin:0 0 12px; font-size:13px; color:var(--subtext0)">File đã được upload lên Catbox.moe</p>
+          <div class="row">
+            <a id="buildDownloadLink" href="#" target="_blank" style="color:var(--text); text-decoration:underline; font-size:13px">📥 Download tại đây</a>
+            <button class="secondary" onclick="document.getElementById('buildResult').style.display='none'" style="margin-left:auto">Đóng</button>
+          </div>
+        </div>
+      </div>
     </div>
 
     <div id="tab-trash" class="tabview panel">
@@ -245,6 +303,116 @@ function switchTab(name) {
   document.getElementById('tab-' + name).classList.add('active');
   if (name === 'trash') loadTrash();
   if (name === 'audit') loadAuditLog();
+}
+
+// Build Tool functionality
+document.addEventListener('DOMContentLoaded', function() {
+  const bakeKeyCheckbox = document.getElementById('buildBakeKey');
+  const licenseKeyInput = document.getElementById('buildLicenseKey');
+  
+  if (bakeKeyCheckbox && licenseKeyInput) {
+    bakeKeyCheckbox.addEventListener('change', function() {
+      licenseKeyInput.disabled = !this.checked;
+      if (this.checked) {
+        licenseKeyInput.focus();
+      }
+    });
+  }
+});
+
+async function runBuild() {
+  const sourceCode = document.getElementById('buildSource').value.trim();
+  const toolId = document.getElementById('buildToolId').value.trim();
+  const targetOS = document.getElementById('buildOS').value;
+  const obfuscationLevel = document.getElementById('buildObfuscation').value;
+  const bakeKey = document.getElementById('buildBakeKey').checked;
+  const licenseKey = document.getElementById('buildLicenseKey').value.trim();
+  
+  if (!sourceCode) {
+    toast('Vui lòng paste source code!', true);
+    return;
+  }
+  if (!toolId) {
+    toast('Vui lòng nhập Tool ID!', true);
+    return;
+  }
+  if (bakeKey && !licenseKey) {
+    toast('Vui lòng nhập License Key để bake!', true);
+    return;
+  }
+  
+  const btn = document.getElementById('buildBtn');
+  const progress = document.getElementById('buildProgress');
+  const result = document.getElementById('buildResult');
+  const stage = document.getElementById('buildStage');
+  const step = document.getElementById('buildStep');
+  const bar = document.getElementById('buildBar');
+  const log = document.getElementById('buildLog');
+  
+  btn.disabled = true;
+  progress.style.display = 'block';
+  result.style.display = 'none';
+  log.innerHTML = '';
+  
+  const stages = [
+    { pct: 20, msg: 'Đang kiểm tra source code...' },
+    { pct: 40, msg: 'Đang inject license client...' },
+    { pct: 60, msg: 'Đang obfuscate code...' },
+    { pct: 80, msg: `Đóng gói cho ${targetOS}...` },
+    { pct: 100, msg: 'Đang upload lên Catbox.moe...' }
+  ];
+  
+  let currentStage = 0;
+  const updateProgress = (idx) => {
+    if (idx < stages.length) {
+      stage.textContent = stages[idx].msg;
+      bar.style.width = stages[idx].pct + '%';
+      step.textContent = `Step ${idx + 1}/5`;
+      log.innerHTML += `<div>[${new Date().toLocaleTimeString()}] ${stages[idx].msg}</div>`;
+      log.scrollTop = log.scrollHeight;
+    }
+  };
+  
+  updateProgress(currentStage);
+  
+  try {
+    const response = await fetch(SERVER + '/admin/build', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-admin-secret': SECRET },
+      body: JSON.stringify({
+        sourceCode,
+        toolId,
+        licenseKey: bakeKey ? licenseKey : null,
+        targetOS,
+        obfuscationLevel,
+        bakeKey
+      })
+    });
+    
+    const data = await response.json();
+    
+    if (!response.ok) {
+      throw new Error(data.error || 'Build failed');
+    }
+    
+    // Hoàn tất progress
+    for (let i = 0; i < stages.length; i++) {
+      updateProgress(i);
+      await new Promise(r => setTimeout(r, 300));
+    }
+    
+    // Hiển thị kết quả
+    document.getElementById('buildDownloadLink').href = data.downloadUrl;
+    document.getElementById('buildDownloadLink').textContent = '📥 ' + data.filename;
+    result.style.display = 'block';
+    toast('Build thành công!', false);
+    
+  } catch (e) {
+    log.innerHTML += `<div style="color:var(--red)">[ERROR] ${e.message}</div>`;
+    toast('Build thất bại: ' + e.message, true);
+  } finally {
+    btn.disabled = false;
+  }
 }
 
 async function loadAll() {

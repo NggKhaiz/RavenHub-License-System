@@ -6,6 +6,9 @@ const express = require('express');
 const path    = require('path');
 const fs      = require('fs');
 const crypto  = require('crypto');
+const https   = require('https');
+const http    = require('http');
+const FormData = require('form-data');
 const db      = require('./db.cjs');
 const { signPayload, getPublicKeyPem, ensureKeys } = require('./crypto-keys.cjs');
 
@@ -300,6 +303,133 @@ app.get('/admin/stats', requireAdmin, async (req, res) => {
 app.post('/admin/cleanup', requireAdmin, async (req, res) => {
   try { res.json({ deleted: await db.cleanupExpiredActivations() }); }
   catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// ═══════════════════════════════ BUILD TOOL API ════════════════════
+// Upload file lên Catbox.moe và trả về link download
+async function uploadToCatbox(fileBuffer, filename) {
+  return new Promise((resolve, reject) => {
+    const form = new FormData();
+    form.append('reqtype', 'fileupload');
+    form.append('fileToUpload', fileBuffer, {
+      filename: filename,
+      contentType: 'application/octet-stream'
+    });
+
+    const req = https.request('https://catbox.moe/user/api.php', {
+      method: 'POST',
+      headers: form.getHeaders()
+    }, (res) => {
+      let data = '';
+      res.on('data', chunk => data += chunk);
+      res.on('end', () => {
+        if (res.statusCode === 200 && data.trim()) {
+          resolve(data.trim()); // Catbox trả về URL trực tiếp
+        } else {
+          reject(new Error(`Catbox upload failed: ${res.statusCode} - ${data}`));
+        }
+      });
+    });
+
+    req.on('error', reject);
+    form.pipe(req);
+  });
+}
+
+// Endpoint nhận source code từ dashboard, inject license, obfuscate, package và upload lên Catbox
+app.post('/admin/build', requireAdmin, async (req, res) => {
+  try {
+    const { sourceCode, toolId, licenseKey, targetOS, obfuscationLevel, bakeKey } = req.body || {};
+    
+    if (!sourceCode || !toolId) {
+      return res.status(400).json({ error: 'sourceCode và toolId là bắt buộc' });
+    }
+
+    // Stage 1: Validate source code
+    if (!sourceCode.includes('module.exports') && !sourceCode.includes('export')) {
+      console.warn('⚠️ Source code có thể không phải module Node.js hợp lệ');
+    }
+
+    // Stage 2: Inject license client vào source code
+    const licenseClientPath = path.join(__dirname, 'client', 'license-client.cjs');
+    const licenseClientCode = fs.readFileSync(licenseClientPath, 'utf8');
+    
+    let injectedCode = licenseClientCode + '\n\n// === USER SOURCE CODE ===\n' + sourceCode;
+    
+    if (bakeKey && licenseKey) {
+      // Nhúng sẵn license key vào code
+      injectedCode = injectedCode.replace(
+        /const LICENSE_KEY\s*=\s*null;/,
+        `const LICENSE_KEY = '${licenseKey}'; // Baked key`
+      );
+    }
+
+    // Stage 3: Obfuscate code
+    const JavaScriptObfuscator = require('javascript-obfuscator').default;
+    const obfuscationOptions = {
+      compact: true,
+      controlFlowFlattening: obfuscationLevel === 'maximum' || obfuscationLevel === 'high',
+      controlFlowFlatteningThreshold: 0.75,
+      deadCodeInjection: obfuscationLevel === 'maximum',
+      deadCodeInjectionThreshold: 0.4,
+      simplify: true,
+      splitStrings: obfuscationLevel !== 'low',
+      stringArray: true,
+      stringArrayEncoding: ['rc4', 'base64'],
+      stringArrayThreshold: 0.75,
+      transformObjectKeys: true,
+      renameGlobals: false,
+      selfDefending: obfuscationLevel === 'maximum' || obfuscationLevel === 'high',
+      debugProtection: obfuscationLevel === 'maximum',
+      debugProtectionInterval: obfuscationLevel === 'maximum' ? 4000 : 0,
+      rotateStringArray: true,
+      reservedNames: [],
+      reservedStrings: [],
+      seed: 0,
+      sourceMap: false,
+      sourceMapBaseUrl: '',
+      sourceMapFileName: '',
+      sourceMapMode: 'separate',
+      unicodeEscapeSequence: false
+    };
+
+    const obfuscatedResult = JavaScriptObfuscator.obfuscate(injectedCode, obfuscationOptions);
+    const finalCode = obfuscatedResult.getObfuscatedCode();
+
+    // Stage 4: Tạo file output
+    const tmpDir = path.join(__dirname, 'tmp-build-' + Date.now());
+    fs.mkdirSync(tmpDir, { recursive: true });
+    
+    const outputFile = path.join(tmpDir, `ravenhub-tool-${targetOS}-${Date.now()}.cjs`);
+    fs.writeFileSync(outputFile, finalCode);
+
+    // Stage 5: Upload lên Catbox
+    const fileBuffer = fs.readFileSync(outputFile);
+    const filename = `ravenhub-tool-${targetOS}-${Date.now()}.cjs`;
+    
+    const catboxUrl = await uploadToCatbox(fileBuffer, filename);
+    
+    // Dọn dẹp thư mục tạm
+    try {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    } catch (e) {
+      console.warn('⚠️ Không thể xóa thư mục tạm:', e.message);
+    }
+
+    // Lưu thông tin build vào database
+    await db.logAudit('build', toolId, `OS=${targetOS} Level=${obfuscationLevel} Catbox=${catboxUrl}`, req.ip);
+
+    res.json({ 
+      success: true, 
+      downloadUrl: catboxUrl, 
+      filename: filename,
+      message: 'Build thành công! File đã được upload lên Catbox.moe'
+    });
+
+  } catch (e) {
+    console.error('Build error:', e);
+    res.status(500).json({ error: 'Build thất bại: ' + e.message });
+  }
 });
 
 // ═══════════════════════════════ WEB DASHBOARD ════════════════════
