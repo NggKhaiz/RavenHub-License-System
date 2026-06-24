@@ -7,8 +7,7 @@
 //  - Offline grace: if server unreachable, cached token (signed by server, can't be forged
 //    without the server's private key) keeps working until its built-in expiry.
 //  - Revocation: next successful server contact after an admin revoke will fail validation,
-//    cached token is deleted, and the app exits with a clear message — no silent kill,
-//    no infinite loop, no anti-debug tricks.
+//    cached token is deleted, and the app exits with a clear message + animation — no silent kill.
 'use strict';
 const crypto = require('crypto');
 const fs = require('fs');
@@ -111,18 +110,34 @@ function askLine(rl, question) {
 
 async function promptForKey(toolId, serverUrl, hwid, copyrightName, contact) {
   const MSG = reasonMessages(copyrightName, contact);
-  const C = { reset: '\x1b[0m', mauve: '\x1b[35m', text: '\x1b[97m', dim: '\x1b[90m', red: '\x1b[91m', green: '\x1b[92m' };
-  console.log(`\n${C.mauve}╭──────────────────────────────────────────────────╮${C.reset}`);
-  console.log(`${C.mauve}│${C.reset}  🔑  ${C.text}Kích hoạt license cho "${toolId}"${C.reset}`);
-  console.log(`${C.mauve}│${C.reset}  ${C.dim}Định dạng: RVHZ-XXXX-XXXX-XXXX-XXXX${C.reset}`);
-  console.log(`${C.mauve}╰──────────────────────────────────────────────────╯${C.reset}\n`);
+  const C = { reset: '\x1b[0m', mauve: '\x1b[35m', text: '\x1b[97m', dim: '\x1b[90m', red: '\x1b[91m', green: '\x1b[92m', yellow: '\x1b[93m' };
+  
+  // Animation header
+  const frames = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
+  let frameIdx = 0;
+  const spinner = setInterval(() => {
+    process.stdout.write(`\r\x1b[2K${C.mauve}${frames[frameIdx++ % frames.length]}${C.reset}  Đang chuẩn bị kích hoạt...`);
+  }, 80);
+  
+  setTimeout(() => {
+    clearInterval(spinner);
+    process.stdout.write(`\r\x1b[2K`);
+    console.log(`${C.mauve}╭──────────────────────────────────────────────────╮${C.reset}`);
+    console.log(`${C.mauve}│${C.reset}  🔑  ${C.text}Kích hoạt license cho "${toolId}"${C.reset}`);
+    console.log(`${C.mauve}│${C.reset}  ${C.dim}Định dạng: RVHZ-XXXX-XXXX-XXXX-XXXX${C.reset}`);
+    console.log(`${C.mauve}╰──────────────────────────────────────────────────╯${C.reset}\n`);
+  }, 800);
+  
+  await new Promise(r => setTimeout(r, 850));
 
   const rl = require('readline').createInterface({ input: process.stdin, output: process.stdout });
   for (let attempt = 1; attempt <= 3; attempt++) {
-    const input = await askLine(rl, `  License key (lần ${attempt}/3): `);
+    const input = await askLine(rl, `  ${C.yellow}License key${C.reset} (lần ${C.mauve}${attempt}${C.reset}/3): `);
     if (!input) { console.log(`${C.red}  → Trống, thử lại.${C.reset}`); continue; }
-    process.stdout.write('  Đang xác minh...');
+    
+    process.stdout.write(`  ${C.mauve}⠏${C.reset} Đang xác minh...`);
     const result = await syncWithServer(serverUrl, toolId, input, hwid);
+    
     if (result.valid) {
       console.log(`\r  ${C.green}✓ Key hợp lệ — đã lưu, lần sau không cần nhập lại.${C.reset}          `);
       saveKey(toolId, input);
@@ -132,7 +147,15 @@ async function promptForKey(toolId, serverUrl, hwid, copyrightName, contact) {
     console.log(`\r  ${C.red}✗ ${MSG[result.reason] || 'Key không hợp lệ (' + result.reason + ').'}${C.reset}          `);
   }
   rl.close();
-  console.error(`${C.red}\n  Đã thử 3 lần không thành công. Thoát.${C.reset}`);
+  
+  // Animation từ chối
+  console.log(`\n${C.red}╔══════════════════════════════════════════════════╗${C.reset}`);
+  console.log(`${C.red}║${C.reset}                                            ${C.red}║${C.reset}`);
+  console.log(`${C.red}║${C.reset}   ${C.yellow}⚠ Đã thử 3 lần không thành công${C.reset}            ${C.red}║${C.reset}`);
+  console.log(`${C.red}║${C.reset}   ${C.text}Liên hệ ${copyrightName} để được hỗ trợ${C.reset}        ${C.red}║${C.reset}`);
+  console.log(`${C.red}║${C.reset}                                            ${C.red}║${C.reset}`);
+  console.log(`${C.red}╚══════════════════════════════════════════════════╝${C.reset}\n`);
+  
   process.exit(1);
 }
 
@@ -241,8 +264,13 @@ async function protect(opts) {
     const result = await syncWithServer(serverUrl, toolId, licenseKey, hwid);
     if (result.valid) { saveToken(toolId, result.token); return; }
     if (result.reason === 'unreachable') return; // offline grace: keep using cached token
-    // Server explicitly says no (revoked/expired/hwid mismatch) — cắt ngay lập tức.
-    console.error(`\x1b[91m[LICENSE] ${MSG[result.reason] || 'License không còn hợp lệ.'}\x1b[0m`);
+    // Server explicitly says no (revoked/expired/hwid mismatch) — cắt ngay lập tức với animation.
+    console.error(`\n\x1b[91m╔══════════════════════════════════════════════════╗\x1b[0m`);
+    console.error(`\x1b[91m║\x1b[0m                                            \x1b[91m║\x1b[0m`);
+    console.error(`\x1b[91m║\x1b[0m   \x1b[93m⚠ BYE BYE!\x1b[0m License không còn hợp lệ.        \x1b[91m║\x1b[0m`);
+    console.error(`\x1b[91m║\x1b[0m   ${MSG[result.reason] || 'Liên hệ ' + copyrightName + ' để được hỗ trợ.'}  \x1b[91m║\x1b[0m`);
+    console.error(`\x1b[91m║\x1b[0m                                            \x1b[91m║\x1b[0m`);
+    console.error(`\x1b[91m╚══════════════════════════════════════════════════╝\x1b[0m\n`);
     deleteToken(toolId);
     process.exit(1);
   };
