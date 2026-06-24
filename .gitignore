@@ -1,42 +1,12 @@
 ```
-# Environment and secrets
-.env
-.env.local
-*.env.*
-admin-secret.local
-
-# Database
-dev.db
-
 # Dependencies
 node_modules/
-
-# Build artifacts
-dist/
-build/
-target/
-
-# Python
-__pycache__/
-*.pyc
-*.pyo
-*.pyd
-*.py.class
-venv/
-.venv/
-.env/
 
 # Logs
 *.log
 
-# OS
-.DS_Store
-Thumbs.db
-
-# Editors
-.vscode/
-.idea/
-*.swp
-*.swo
-*.tmp
+# Environment
+.env
+.env.local
+.env.*
 ```
