@@ -1,6 +1,7 @@
 // server.cjs — ravenhubz License Server v2
 // Tối ưu cho Render / Railway / bất kỳ free Node.js hosting nào + Turso DB
 'use strict';
+require('dotenv').config();
 const express = require('express');
 const path    = require('path');
 const fs      = require('fs');
