@@ -1,389 +1,311 @@
-# 🦅 ravenhubz License System v3
+# 🌊 RavenHubz License System
 
-Hệ thống license chuyên nghiệp với web dashboard, TUI check key, obfuscation maximum, anti-debug/anti-hook, auto upload catbox.moe, và đóng gói multi-platform.
-
-## ✨ Tính năng nổi bật
-
-### 🔐 Bảo mật cực đại
-- **Ed25519 signatures** - Chữ ký số không thể giả mạo
-- **HWID binding** - Khóa license theo phần cứng máy
-- **Obfuscation maximum** - Mã hóa code ở mức cao nhất
-- **Anti-debug detection** - Phát hiện debugger, Cheat Engine, Frida, Xposed
-- **Anti-hook protection** - Chặn các công cụ hook, injection
-- **Timing-based detection** - Phát hiện phân tích qua thời gian thực thi
-- **Self-defending** - Tự bảo vệ khỏi modification
-
-### 🎨 Giao diện đẹp
-- **Catppuccin Mocha theme** - Theme màu tím sang trọng
-- **TUI check key** - Giao diện nhập key với animation đẹp
-- **Bye Bye animation** - Hiển thị thông báo đẹp khi key hết hạn/thu hồi
-- **Watermark định kỳ** - In bản quyền góc màn hình
-
-### 🌐 Web Dashboard
-- Tạo/revoke/unrevoke key dễ dàng
-- Bulk actions (chọn nhiều key cùng lúc)
-- Trash system (thùng rác, có thể khôi phục)
-- Audit log (ghi lại mọi hành động)
-- Stats dashboard (thống kê chi tiết)
-- HWID reset từ xa
-
-### 🛠 Build Tool
-- Đóng gói Node.js sang binary (.exe, linux, macos)
-- 2 modes: Bake key sẵn hoặc Prompt key qua TUI
-- Auto upload lên catbox.moe sau build
-- Obfuscation tự động với mức độ tùy chọn
-- Hỗ trợ multi-platform cùng lúc
-
-### ⚡ Tối ưu cho Render Free
-- Self-ping chống sleep (5 phút/lần)
-- Rate limiting chống brute-force
-- Brute-force protection với lockout
-- SQLite/Turso DB support
+**Branch:** Beta  
+**Theme:** Tokyo Ocean Developer (Catppuccin Mocha Variant)  
+**Status:** Production Ready
 
 ---
 
-## 📦 Cài đặt
+## 🔐 Overview
 
-### Yêu cầu
-- Node.js >= 18.0.0
-- npm hoặc pnpm
+Hệ thống cấp phép Node.js toàn diện với bảo mật cực cao, tích hợp Web Dashboard để build & upload tự động lên Catbox.moe.
 
-### Cài đặt nhanh
+### Core Features
+
+- **Ed25519 Digital Signatures** - Xác thực token không thể giả mạo
+- **HWID Binding** - Khóa license theo phần cứng máy (Mainboard/CPU)
+- **Maximum Obfuscation** - String Array Encoding, Control Flow Flattening, Dead Code Injection
+- **Anti-Debug/Anti-Hook** - Phát hiện debugger, process lạ, timing anomalies
+- **Real-time Monitoring** - Check license status mỗi 30s, security scan mỗi 10s
+- **Auto Build & Upload** - Inject → Obfuscate → Package → Upload Catbox.moe
+
+---
+
+## 🏗️ Architecture
+
+```
+┌─────────────────┐      ┌──────────────────┐      ┌─────────────────┐
+│  Web Dashboard  │─────▶│   Server API     │─────▶│   Turso/SQLite  │
+│  (Build Tool)   │      │  (Node.js)       │      │   Database      │
+└─────────────────┘      └──────────────────┘      └─────────────────┘
+                                │
+                                ▼
+                        ┌──────────────────┐
+                        │  Binary Builder  │
+                        │  (pkg + obf)     │
+                        └──────────────────┘
+                                │
+                                ▼
+                        ┌──────────────────┐
+                        │   Catbox.moe     │
+                        │   (File Host)    │
+                        └──────────────────┘
+```
+
+---
+
+## 🚀 Quick Start
+
+### 1. Installation
+
 ```bash
-cd /workspace
+git clone -b Beta https://github.com/NggKhaiz/RavenHub-License-System.git
+cd RavenHub-License-System
 npm install
 ```
 
-### Biến môi trường (cho server)
-```bash
-# Bắt buộc
-TURSO_URL="libsql://your-db.turso.io"
-TURSO_TOKEN="eyJ..."
+### 2. Configuration
 
-# Tùy chọn
-PORT=4170
-ADMIN_SECRET="your-secret-key"
-OFFLINE_GRACE_HOURS=72
-SELF_PING_URL="https://your-app.onrender.com/api/v1/health"
-SELF_PING_INTERVAL_MS=300000
+Tạo file `.env` hoặc set environment variables:
+
+```bash
+RAVEN_SERVER_URL=http://localhost:4100
+RAVEN_ADMIN_SECRET=ravenhub-admin-secret-2024
+DATABASE_URL=./dev.db
+PORT=4100
+```
+
+### 3. Run Server
+
+```bash
+node server.cjs
+```
+
+Server sẽ chạy tại `http://localhost:4100`
+
+### 4. Access Dashboard
+
+Mở trình duyệt: `http://localhost:4100/admin/dashboard`
+
+- **Server URL:** `http://localhost:4100`
+- **Admin Secret:** `ravenhub-admin-secret-2024`
+
+---
+
+## 🛠️ Usage
+
+### A. Tạo License Key
+
+1. Đăng nhập dashboard
+2. Vào tab "Licenses"
+3. Click "Create New License"
+4. Điền thông tin:
+   - **Tool ID:** Tên tool cần bảo vệ
+   - **Expires:** Thời hạn (ISO date hoặc empty cho vĩnh viễn)
+   - **HWID:** (Optional) Khóa theo máy cụ thể
+   - **Plan:** Loại license (Standard/Premium/Enterprise)
+
+### B. Build Protected Binary
+
+1. Vào tab "🔨 Build Tool"
+2. Paste source code Node.js (.js/.cjs) vào textarea
+3. Nhập **Tool ID**
+4. Chọn **Target OS:** Linux / Windows (.exe) / macOS
+5. Chọn **Obfuscation Level:** Low / Medium / High / Maximum
+6. (Optional) Tick "Bake License Key" nếu muốn embed sẵn key
+7. Click "🔨 Build & Upload to Catbox"
+
+**Quy trình build:**
+```
+[1/5] Validating source code...
+[2/5] Injecting license client...
+[3/5] Obfuscating code (level: maximum)...
+[4/5] Packaging binary with pkg...
+[5/5] Uploading to Catbox.moe...
+✅ Complete! Download: https://catbox.moe/xxx.zip
+```
+
+### C. Chạy Binary
+
+Người dùng cuối tải binary về và chạy:
+
+```bash
+# Linux/macOS
+chmod +x mytool-linux && ./mytool-linux
+
+# Windows
+mytool.exe
+```
+
+Nếu không bake sẵn license, TUI sẽ yêu cầu nhập key:
+```
+🌊 RavenHubz License System
+Tool ID: my-awesome-tool
+HWID: a1b2c3d4e5f6...
+--------------------------------
+⚠️  No baked license found.
+Enter License Key: [user inputs here]
 ```
 
 ---
 
-## 🚀 Sử dụng
+## 🛡️ Security Features
 
-### 1. Khởi động server
-```bash
-npm start
-```
+### 1. Ed25519 Signature
 
-Server sẽ chạy tại `http://localhost:4170`
+Mỗi license key được ký bằng private key của server. Client xác thực bằng public key để chống giả mạo.
 
-### 2. Truy cập dashboard
-```
-http://localhost:4170/admin/dashboard
-```
+### 2. HWID Binding
 
-### 3. Tạo license key
-- Vào dashboard → Nhập thông tin khách hàng
-- Chọn tool ID, số activations, thời hạn
-- Click "Create Key" → Copy key gửi cho khách
+License khóa theo:
+- **Windows:** Mainboard Serial + CPU ID
+- **macOS:** IOPlatformSerialNumber
+- **Linux:** Machine-ID + CPU Serial
 
-### 4. Build tool với license protection
+Hash SHA256 được sử dụng để ẩn thông tin gốc.
 
-#### Mode 1: Bake key sẵn (cho 1 khách cụ thể)
-```bash
-node build-tool/build-protected.cjs \
-  --input mytool.cjs \
-  --output mytool \
-  --server https://your-app.onrender.com \
-  --tool my_tool_id \
-  --key RVHZ-XXXX-XXXX-XXXX-XXXX \
-  --copyright "@nggkhaiz" \
-  --contact "t.me/yourhandle" \
-  --obfuscate maximum \
-  --self-defend \
-  --anti-hook \
-  --pkg linux,win,macos \
-  --upload-catbox \
-  --outdir ./dist
-```
+### 3. Obfuscation Levels
 
-#### Mode 2: Generic binary (khách tự nhập key)
-```bash
-node build-tool/build-protected.cjs \
-  --input mytool.cjs \
-  --output mytool \
-  --server https://your-app.onrender.com \
-  --tool my_tool_id \
-  --prompt-key \
-  --copyright "@nggkhaiz" \
-  --obfuscate maximum \
-  --self-defend \
-  --anti-hook \
-  --pkg linux,win,macos \
-  --upload-catbox \
-  --outdir ./dist
-```
+| Level | Features |
+|-------|----------|
+| Low | Basic string encoding |
+| Medium | + Control flow flattening |
+| High | + Dead code injection |
+| Maximum | + Self-defending, anti-tamper |
 
-### 5. Admin CLI (quản lý qua command line)
-```bash
-# Tạo key
-npm run admin -- create --customer "John Doe" --tool my_tool --max-act 1 --days 30
+### 4. Anti-Debug Detection
 
-# Revoke key
-npm run admin -- revoke RVHZ-XXXX-XXXX-XXXX-XXXX
+Phát hiện:
+- Debugger flags (`--inspect`, `--debug`)
+- Suspicious environment variables
+- Breakpoints qua timing analysis
+- Process lạ: Cheat Engine, Frida, x64dbg, IDA, Ghidra, Wireshark, v.v.
 
-# Reset HWID
-npm run admin -- reset-hwid RVHZ-XXXX-XXXX-XXXX-XXXX --hwid abc123
+### 5. Real-time Heartbeat
 
-# Xem danh sách key
-npm run admin -- list
-```
+- Mỗi **30 giây**: Gọi API check trạng thái key
+- Nếu key bị revoke/expired trên server → Hiển thị animation "Bye Bye" và exit
+- Mỗi **10 giây**: Quét anti-debug/anti-hook
 
 ---
 
-## 🔧 Tích hợp vào tool của bạn
-
-### Bước 1: Nhúng license client vào code
-```javascript
-// Đầu file main của tool
-const { protect } = require('./client/license-client.cjs');
-const fs = require('fs');
-const path = require('path');
-
-// Đọc public key từ server (hoặc hardcode)
-const publicKeyPem = fs.readFileSync(path.join(__dirname, 'public-key.pem'), 'utf8');
-
-// Gọi protect() ngay đầu tiên
-protect({
-  serverUrl: 'https://your-app.onrender.com',
-  toolId: 'my_tool_id',
-  publicKeyPem: publicKeyPem,
-  copyrightName: '@nggkhaiz',
-  contact: 't.me/yourhandle',
-  refreshIntervalMs: 30000, // Check mỗi 30 giây
-  watermark: true,
-  enableAntiHook: true, // Bật anti-debug/anti-hook
-}).catch(err => {
-  console.error('License check failed:', err);
-  process.exit(1);
-});
-
-// Code chính của tool bắt đầu từ đây...
-console.log('Tool đang chạy...');
-```
-
-### Bước 2: Build với obfuscation
-```bash
-node build-tool/build-protected.cjs \
-  --input your-tool.cjs \
-  --output protected-tool \
-  --server https://your-app.onrender.com \
-  --tool your_tool_id \
-  --prompt-key \
-  --obfuscate maximum \
-  --pkg win \
-  --upload-catbox
-```
-
----
-
-## 🛡️ Cơ chế bảo mật
-
-### Anti-Debug Detection
-Phát hiện các dấu hiệu:
-- Debug flags (`--inspect`, `--debug`)
-- Suspicious modules (Frida, Xposed, Cheat Engine)
-- Environment variables đáng ngờ
-- Timing anomalies (debugger làm chậm execution)
-
-### Real-time License Check
-- Check với server mỗi **30 giây** (có thể tùy chỉnh)
-- Nếu key bị revoke/expired → Tool tự động đóng với "Bye Bye" animation
-- Offline grace: Vẫn hoạt động khi không có mạng (với token cache)
-
-### Obfuscation Levels
-| Level | Mô tả |
-|-------|-------|
-| `low` | String encoding cơ bản |
-| `medium` | Control flow flattening |
-| `high` | Dead code injection |
-| `maximum` | Tất cả + self-defending |
-
----
-
-## 📁 Cấu trúc project
+## 📁 Project Structure
 
 ```
-/workspace
-├── server.cjs              # Server chính (Express + Turso DB)
-├── db.cjs                  # Database helpers
-├── crypto-keys.cjs         # Ed25519 key generation & signing
-├── dashboard.html          # Web dashboard (Catppuccin theme)
+RavenHub-License-System/
+├── server.cjs              # Main API server
+├── db.cjs                  # Database layer (SQLite)
+├── crypto-keys.cjs         # Ed25519 key pair generator
 ├── admin-cli.cjs           # Command-line admin tool
+├── dashboard.html          # Web dashboard (single file)
 ├── client/
-│   └── license-client.cjs  # License client (nhúng vào tool)
+│   └── license-client.cjs  # License validation runtime
 ├── build-tool/
-│   └── build-protected.cjs # Build tool với obfuscation
-├── render.yaml             # Render.com deployment config
-└── README.md               # File này
+│   └── build-protected.cjs # Source wrapper for build
+├── README.md               # This file
+└── package.json            # Dependencies
 ```
 
 ---
 
-## 🌍 Deploy lên Render (Free Tier)
+## 🔧 API Endpoints
 
-### Bước 1: Chuẩn bị
-1. Tạo tài khoản [Render](https://render.com)
-2. Tạo database trên [Turso](https://turso.tech) (free)
-3. Lấy `TURSO_URL` và `TURSO_TOKEN`
+### Public
 
-### Bước 2: Deploy
-1. Connect GitHub repo với Render
-2. Chọn "Web Service"
-3. Cấu hình:
-   - **Build Command**: `npm install`
-   - **Start Command**: `npm start`
-   - **Environment Variables**:
-     ```
-     TURSO_URL=libsql://...
-     TURSO_TOKEN=eyJ...
-     ADMIN_SECRET=your-secret
-     SELF_PING_URL=https://your-app.onrender.com/api/v1/health
-     ```
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| POST | `/api/validate` | Validate license key |
+| POST | `/api/heartbeat` | Heartbeat check |
 
-### Bước 3: Chống sleep
-Render free tier sleep sau 15 phút không hoạt động. Đã tích hợp self-ping:
-- Set `SELF_PING_URL` env var
-- Server tự ping mỗi 5 phút
-- Không bao giờ sleep!
+### Admin (Requires `x-admin-secret` header)
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/admin/stats` | Get system stats |
+| GET | `/admin/keys` | List all licenses |
+| POST | `/admin/key` | Create new license |
+| PUT | `/admin/key/:keyId` | Update license |
+| DELETE | `/admin/key/:keyId` | Revoke/delete license |
+| POST | `/admin/build` | Build protected binary |
+| GET | `/admin/logs` | Get audit logs |
 
 ---
 
-## 🎯 API Endpoints
+## 🌐 Deploy to Render
 
-### Public APIs
-| Endpoint | Method | Mô tả |
-|----------|--------|-------|
-| `/api/v1/health` | GET | Health check |
-| `/api/v1/public-key` | GET | Lấy public key PEM |
-| `/api/v1/activate` | POST | Kích hoạt license mới |
-| `/api/v1/validate` | POST | Validate license (refresh) |
-| `/api/v1/reset-hwid` | POST | Reset HWID (tự động) |
+### 1. Prepare Repository
 
-### Admin APIs (yêu cầu `x-admin-secret` header)
-| Endpoint | Method | Mô tả |
-|----------|--------|-------|
-| `/admin/keys` | POST/GET | Tạo/list keys |
-| `/admin/keys/revoke` | POST | Revoke key |
-| `/admin/keys/unrevoke` | POST | Unrevoke key |
-| `/admin/keys/trash` | GET | Xem thùng rác |
-| `/admin/keys/bulk` | POST | Bulk actions |
-| `/admin/audit-log` | GET | Xem audit log |
-| `/admin/stats` | GET | Thống kê |
+Đảm bảo branch `Beta` đã push lên GitHub.
 
----
+### 2. Create Render Blueprint
 
-## 🔑 License Key Format
+1. Truy cập https://render.com
+2. Create new **Web Service**
+3. Connect repository GitHub
+4. Chọn branch: `Beta`
+
+### 3. Configure Environment
 
 ```
-RVHZ-XXXX-XXXX-XXXX-XXXX
+NODE_ENV=production
+PORT=4100
+RAVEN_ADMIN_SECRET=<your-secret-key>
+DATABASE_URL=https://<your-turso-db-url>
 ```
 
-Ví dụ: `RVHZ-A1B2-C3D4-E5F6-G7H8`
+### 4. Build & Start Commands
 
-### Key properties:
-- **toolId**: Chỉ dùng được cho 1 tool cụ thể
-- **maxActivations**: Số máy tối đa kích hoạt
-- **expiresAt**: Thời hạn (null = vĩnh viễn)
-- **status**: `active` | `revoked`
-- **hwid**: Gắn với phần cứng máy
-
----
-
-## 🎨 Catppuccin Mocha Theme
-
-Dashboard và TUI sử dụng theme Catppuccin Mocha với màu sắc:
-
-| Màu | Hex | Usage |
-|-----|-----|-------|
-| Base | `#1e1e2e` | Background |
-| Text | `#cdd6f4` | Text chính |
-| Mauve | `#cba6f7` | Accent |
-| Green | `#a6e3a1` | Success |
-| Red | `#f38ba8` | Error |
-| Yellow | `#f9e2af` | Warning |
-
----
-
-## 📝 Lưu ý quan trọng
-
-### Bảo mật
-1. **Không share ADMIN_SECRET** - Đây là chìa khóa admin
-2. **Đặt TURSO_TOKEN làm env var** - Không commit vào git
-3. **Sử dụng HTTPS** - Luôn dùng HTTPS cho production
-4. **Backup database thường xuyên** - Export dữ liệu định kỳ
-
-### Performance
-1. **Rate limiting** - Đã tích hợp, không cần config thêm
-2. **Connection pooling** - Turso DB tự động optimize
-3. **Cache token** - Giảm tải cho server
-
-### Legal
-- Hệ thống này chỉ dùng cho mục đích hợp pháp
-- Tôn trọng bản quyền phần mềm
-- Không sử dụng để crack/phá license người khác
-
----
-
-## 🆘 Troubleshooting
-
-### Lỗi: "Cannot connect to Turso database"
 ```bash
-# Kiểm tra env vars
-echo $TURSO_URL
-echo $TURSO_TOKEN
+# Build
+npm install
 
-# Test kết nối
-curl -H "Authorization: Bearer $TURSO_TOKEN" $TURSO_URL
+# Start
+node server.cjs
 ```
 
-### Lỗi: "ADMIN_SECRET invalid"
-```bash
-# Tạo secret mới
-openssl rand -base64 24
+### 5. Prevent Sleep (Free Tier)
 
-# Hoặc đọc từ file
-cat admin-secret.local
-```
-
-### Lỗi: "Key không hợp lệ"
-- Kiểm tra key đúng format `RVHZ-XXXX-...`
-- Đảm bảo key chưa bị revoke
-- Kiểm tra toolId khớp với key
-
-### Tool bị phát hiện debug false positive
-- Disable anti-hook: `enableAntiHook: false`
-- Kiểm tra environment variables
-- Timing threshold có thể điều chỉnh trong code
+Sử dụng service như UptimeRobot hoặc cronjob để ping endpoint `/health` mỗi 5 phút.
 
 ---
 
-## 📞 Support
+## 🐛 Troubleshooting
 
-- **Telegram**: [@nggkhaiz](https://t.me/nggkhaiz)
-- **GitHub Issues**: [ravenhubz/license-system](https://github.com/ravenhubz/license-system)
+### Lỗi: "Branch update was rejected"
+
+```bash
+git fetch origin
+git reset --hard origin/Beta
+git push origin Beta --force
+```
+
+### Lỗi: "fetch is not defined"
+
+Đảm bảo Node.js version >= 18 (có built-in fetch). Hoặc install `node-fetch`:
+
+```bash
+npm install node-fetch
+```
+
+### Lỗi: HWID mismatch khi di chuyển máy
+
+License binding theo HWID nên sẽ không hoạt động trên máy khác. Cần:
+1. Revoke key cũ trên dashboard
+2. Tạo key mới với HWID của máy mới (hoặc để empty cho multi-device)
+
+### Lỗi: Build failed trên Windows
+
+Đảm bảo đã cài đặt:
+- Python 3.x (cho node-gyp)
+- Visual Studio Build Tools
+- `npm install --global windows-build-tools`
 
 ---
 
 ## 📄 License
 
-© 2024 ravenhubz. All rights reserved.
-
-Hệ thống này được bảo vệ bởi Ed25519 cryptographic signatures.
-Mọi hành vi sao chép, phân phối trái phép sẽ bị xử lý theo pháp luật.
+**RavenHubz License System** © 2024  
+Developed with 🌊 by RavenHubz Team  
+Theme: Tokyo Ocean Developer
 
 ---
 
-**Made with ❤️ by @nggkhaiz**
+## 📞 Support
+
+- **Dashboard:** `/admin/dashboard`
+- **API Docs:** See above
+- **Issues:** GitHub Issues tab
+
+---
+
+*Built for developers who demand security and style.*
