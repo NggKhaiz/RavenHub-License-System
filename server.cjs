@@ -308,32 +308,54 @@ app.post('/admin/cleanup', requireAdmin, async (req, res) => {
 // ═══════════════════════════════ BUILD TOOL API ════════════════════
 // Upload file lên Catbox.moe và trả về link download
 async function uploadToCatbox(fileBuffer, filename) {
-  return new Promise((resolve, reject) => {
-    const form = new FormData();
-    form.append('reqtype', 'fileupload');
-    form.append('fileToUpload', fileBuffer, {
-      filename: filename,
-      contentType: 'application/octet-stream'
-    });
+  const maxRetries = 3;
+  let lastError;
+  
+  for (let attempt = 1; attempt <= maxRetries; attempt++) {
+    try {
+      await new Promise(resolve => setTimeout(resolve, attempt * 500)); // Retry với delay tăng dần
+      
+      const result = await new Promise((resolve, reject) => {
+        const form = new FormData();
+        form.append('reqtype', 'fileupload');
+        form.append('fileToUpload', fileBuffer, {
+          filename: filename,
+          contentType: 'application/octet-stream'
+        });
 
-    const req = https.request('https://catbox.moe/user/api.php', {
-      method: 'POST',
-      headers: form.getHeaders()
-    }, (res) => {
-      let data = '';
-      res.on('data', chunk => data += chunk);
-      res.on('end', () => {
-        if (res.statusCode === 200 && data.trim()) {
-          resolve(data.trim()); // Catbox trả về URL trực tiếp
-        } else {
-          reject(new Error(`Catbox upload failed: ${res.statusCode} - ${data}`));
-        }
+        const req = https.request('https://catbox.moe/user/api.php', {
+          method: 'POST',
+          headers: form.getHeaders(),
+          timeout: 30000
+        }, (res) => {
+          let data = '';
+          res.on('data', chunk => data += chunk);
+          res.on('end', () => {
+            if (res.statusCode === 200 && data.trim()) {
+              resolve(data.trim());
+            } else {
+              reject(new Error(`Catbox upload failed: ${res.statusCode} - ${data}`));
+            }
+          });
+        });
+
+        req.on('error', reject);
+        req.on('timeout', () => {
+          req.destroy();
+          reject(new Error('Upload timeout'));
+        });
+        form.pipe(req);
       });
-    });
-
-    req.on('error', reject);
-    form.pipe(req);
-  });
+      
+      return result;
+    } catch (e) {
+      lastError = e;
+      console.warn(`⚠️ Catbox upload attempt ${attempt} failed: ${e.message}`);
+      if (attempt === maxRetries) break;
+    }
+  }
+  
+  throw new Error(`Catbox upload failed after ${maxRetries} attempts: ${lastError?.message}`);
 }
 
 // Endpoint nhận source code từ dashboard, inject license, obfuscate, package và upload lên Catbox
@@ -365,7 +387,7 @@ app.post('/admin/build', requireAdmin, async (req, res) => {
     }
 
     // Stage 3: Obfuscate code
-    const JavaScriptObfuscator = require('javascript-obfuscator').default;
+    const JavaScriptObfuscator = require('javascript-obfuscator');
     const obfuscationOptions = {
       compact: true,
       controlFlowFlattening: obfuscationLevel === 'maximum' || obfuscationLevel === 'high',
