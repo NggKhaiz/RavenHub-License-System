@@ -1,123 +1,178 @@
 # 🌊 RavenHubz License System
 
-**Branch:** Beta  
-**Theme:** Tokyo Ocean Developer (Catppuccin Mocha Variant)  
-**Status:** Production Ready
+**Version:** 3.0.0  
+**Status:** Production Ready (After Security Fixes)  
+**Theme:** Catppuccin Mocha  
+
+[![License](https://img.shields.io/badge/license-ISC-blue.svg)](LICENSE)
+[![Node Version](https://img.shields.io/badge/node-%3E%3D18.0.0-green.svg)](https://nodejs.org/)
+[![Tests](https://img.shields.io/badge/tests-22%20passing-brightgreen.svg)](#testing)
+
+---
+
+## 📋 Table of Contents
+
+- [Overview](#overview)
+- [Features](#features)
+- [Architecture](#architecture)
+- [Quick Start](#quick-start)
+- [Usage Guide](#usage-guide)
+- [API Documentation](#api-documentation)
+- [Security](#security)
+- [Testing](#testing)
+- [Deployment](#deployment)
+- [Troubleshooting](#troubleshooting)
 
 ---
 
 ## 🔐 Overview
 
-Hệ thống cấp phép Node.js toàn diện với bảo mật cực cao, tích hợp Web Dashboard để build & upload tự động lên Catbox.moe.
+RavenHubz License System is a comprehensive Node.js license management solution with maximum security features, including Ed25519 digital signatures, HWID binding, advanced obfuscation, and automated binary building with Catbox.moe upload integration.
 
-### Core Features
+### Key Capabilities
 
-- **Ed25519 Digital Signatures** - Xác thực token không thể giả mạo
-- **HWID Binding** - Khóa license theo phần cứng máy (Mainboard/CPU)
-- **Maximum Obfuscation** - String Array Encoding, Control Flow Flattening, Dead Code Injection
-- **Anti-Debug/Anti-Hook** - Phát hiện debugger, process lạ, timing anomalies
-- **Real-time Monitoring** - Check license status mỗi 30s, security scan mỗi 10s
-- **Auto Build & Upload** - Inject → Obfuscate → Package → Upload Catbox.moe
+- **🔏 Ed25519 Digital Signatures** - Cryptographically secure token signing
+- **💻 HWID Binding** - Hardware fingerprinting locks licenses to machines
+- **🎭 Maximum Obfuscation** - Multi-layer code protection
+- **🛡️ Anti-Debug/Anti-Hook** - Real-time detection of analysis tools
+- **⚡ Real-time Monitoring** - License validation every 30 seconds
+- **🔨 Auto Build & Upload** - Complete build pipeline to Catbox.moe
+
+---
+
+## ✨ Features
+
+### Server Features
+| Feature | Description |
+|---------|-------------|
+| Ed25519 Signing | Asymmetric cryptography for tokens |
+| HWID Fingerprinting | Cross-platform machine identification |
+| Rate Limiting | Per-endpoint rate limits |
+| Brute-force Protection | IP-based lockout |
+| Audit Logging | Complete action history |
+| Soft Delete | Trash system for recovery |
+| Bulk Operations | Manage multiple keys |
+| Web Dashboard | Catppuccin-themed admin UI |
+
+### Client Protection Features
+| Feature | Description |
+|---------|-------------|
+| Offline Grace | Cached tokens work offline |
+| Real-time Check | 30-second heartbeat |
+| Anti-Debug Scan | Continuous monitoring |
+| TUI Input | Animated license entry |
+| Bye Bye Animation | Clear exit on revocation |
+
+### Build Tool Features
+| Feature | Description |
+|---------|-------------|
+| Source Injection | Automatic client embedding |
+| Multi-level Obfuscation | Low/Medium/High/Maximum |
+| Self-defending | Anti-tampering |
+| Multi-platform | Linux, Windows, macOS |
+| Auto-upload | Catbox.moe integration |
+| Key Baking | Optional pre-embedded keys |
 
 ---
 
 ## 🏗️ Architecture
 
 ```
-┌─────────────────┐      ┌──────────────────┐      ┌─────────────────┐
-│  Web Dashboard  │─────▶│   Server API     │─────▶│   Turso/SQLite  │
-│  (Build Tool)   │      │  (Node.js)       │      │   Database      │
-└─────────────────┘      └──────────────────┘      └─────────────────┘
-                                │
-                                ▼
-                        ┌──────────────────┐
-                        │  Binary Builder  │
-                        │  (pkg + obf)     │
-                        └──────────────────┘
-                                │
-                                ▼
-                        ┌──────────────────┐
-                        │   Catbox.moe     │
-                        │   (File Host)    │
-                        └──────────────────┘
+┌─────────────────────┐      ┌──────────────────┐      ┌─────────────────┐
+│  Client Apps        │─────▶│   Server API     │─────▶│   Turso/SQLite  │
+│  (Protected)        │      │   (Node.js)      │      │   Database      │
+└─────────────────────┘      └──────────────────┘      └─────────────────┘
+                                      │
+                                      ▼
+                              ┌──────────────────┐
+                              │  Binary Builder  │
+                              │  (pkg + obf)     │
+                              └──────────────────┘
+                                      │
+                                      ▼
+                              ┌──────────────────┐
+                              │   Catbox.moe     │
+                              │   (File Host)    │
+                              └──────────────────┘
 ```
 
 ---
 
 ## 🚀 Quick Start
 
-### 1. Installation
+### Prerequisites
+- Node.js >= 18.0.0
+- npm or pnpm
+- Turso Account (production) or local SQLite
+
+### Installation
 
 ```bash
-git clone -b Beta https://github.com/NggKhaiz/RavenHub-License-System.git
+git clone https://github.com/NggKhaiz/RavenHub-License-System.git
 cd RavenHub-License-System
 npm install
+node crypto-keys.cjs
 ```
 
-### 2. Configuration
+### Configuration
 
-Tạo file `.env` hoặc set environment variables:
+Create `.env` file:
+```bash
+PORT=4170
+NODE_ENV=development
+ADMIN_SECRET=<generate-with-openssl-rand-base64-32>
+TURSO_URL=file:./dev.db
+```
+
+### Start Server
 
 ```bash
-RAVEN_SERVER_URL=http://localhost:4100
-RAVEN_ADMIN_SECRET=ravenhub-admin-secret-2024
-DATABASE_URL=./dev.db
-PORT=4100
+npm start          # Production
+npm run dev        # Development with auto-reload
+npm test           # Run tests
 ```
 
-### 3. Run Server
-
-```bash
-node server.cjs
-```
-
-Server sẽ chạy tại `http://localhost:4100`
-
-### 4. Access Dashboard
-
-Mở trình duyệt: `http://localhost:4100/admin/dashboard`
-
-- **Server URL:** `http://localhost:4100`
-- **Admin Secret:** `ravenhub-admin-secret-2024`
+Access dashboard: `http://localhost:4170/admin/dashboard`
 
 ---
 
-## 🛠️ Usage
+## 📖 Usage Guide
 
-### A. Tạo License Key
+### Create License Keys
 
-1. Đăng nhập dashboard
-2. Vào tab "Licenses"
-3. Click "Create New License"
-4. Điền thông tin:
-   - **Tool ID:** Tên tool cần bảo vệ
-   - **Expires:** Thời hạn (ISO date hoặc empty cho vĩnh viễn)
-   - **HWID:** (Optional) Khóa theo máy cụ thể
-   - **Plan:** Loại license (Standard/Premium/Enterprise)
+**Via Dashboard:**
+1. Navigate to `/admin/dashboard`
+2. Fill in Tool ID, Customer Name, Max Activations, Expiry Days
+3. Click "+ Tạo" and copy the key immediately
 
-### B. Build Protected Binary
-
-1. Vào tab "🔨 Build Tool"
-2. Paste source code Node.js (.js/.cjs) vào textarea
-3. Nhập **Tool ID**
-4. Chọn **Target OS:** Linux / Windows (.exe) / macOS
-5. Chọn **Obfuscation Level:** Low / Medium / High / Maximum
-6. (Optional) Tick "Bake License Key" nếu muốn embed sẵn key
-7. Click "🔨 Build & Upload to Catbox"
-
-**Quy trình build:**
-```
-[1/5] Validating source code...
-[2/5] Injecting license client...
-[3/5] Obfuscating code (level: maximum)...
-[4/5] Packaging binary with pkg...
-[5/5] Uploading to Catbox.moe...
-✅ Complete! Download: https://catbox.moe/xxx.zip
+**Via CLI:**
+```bash
+npm run admin -- create --tool my-tool --customer "John" --max 2 --days 30
+npm run admin -- list
+npm run admin -- stats
 ```
 
-### C. Chạy Binary
+### Build Protected Binaries
 
-Người dùng cuối tải binary về và chạy:
+**Via Dashboard:**
+1. Go to "🔨 Build Tool" tab
+2. Paste source code
+3. Configure options (OS, obfuscation level, optional key baking)
+4. Click build and download from Catbox
+
+**Via CLI:**
+```bash
+node build-tool/build-protected.cjs \
+  --input mytool.cjs \
+  --output mytool \
+  --server https://your-server.com \
+  --tool my-tool \
+  --obfuscate maximum \
+  --pkg linux,win \
+  --upload-catbox
+```
+
+### Run Protected Apps
 
 ```bash
 # Linux/macOS
@@ -127,185 +182,172 @@ chmod +x mytool-linux && ./mytool-linux
 mytool.exe
 ```
 
-Nếu không bake sẵn license, TUI sẽ yêu cầu nhập key:
-```
-🌊 RavenHubz License System
-Tool ID: my-awesome-tool
-HWID: a1b2c3d4e5f6...
---------------------------------
-⚠️  No baked license found.
-Enter License Key: [user inputs here]
-```
-
 ---
 
-## 🛡️ Security Features
+## 📡 API Documentation
 
-### 1. Ed25519 Signature
-
-Mỗi license key được ký bằng private key của server. Client xác thực bằng public key để chống giả mạo.
-
-### 2. HWID Binding
-
-License khóa theo:
-- **Windows:** Mainboard Serial + CPU ID
-- **macOS:** IOPlatformSerialNumber
-- **Linux:** Machine-ID + CPU Serial
-
-Hash SHA256 được sử dụng để ẩn thông tin gốc.
-
-### 3. Obfuscation Levels
-
-| Level | Features |
-|-------|----------|
-| Low | Basic string encoding |
-| Medium | + Control flow flattening |
-| High | + Dead code injection |
-| Maximum | + Self-defending, anti-tamper |
-
-### 4. Anti-Debug Detection
-
-Phát hiện:
-- Debugger flags (`--inspect`, `--debug`)
-- Suspicious environment variables
-- Breakpoints qua timing analysis
-- Process lạ: Cheat Engine, Frida, x64dbg, IDA, Ghidra, Wireshark, v.v.
-
-### 5. Real-time Heartbeat
-
-- Mỗi **30 giây**: Gọi API check trạng thái key
-- Nếu key bị revoke/expired trên server → Hiển thị animation "Bye Bye" và exit
-- Mỗi **10 giây**: Quét anti-debug/anti-hook
-
----
-
-## 📁 Project Structure
-
-```
-RavenHub-License-System/
-├── server.cjs              # Main API server
-├── db.cjs                  # Database layer (SQLite)
-├── crypto-keys.cjs         # Ed25519 key pair generator
-├── admin-cli.cjs           # Command-line admin tool
-├── dashboard.html          # Web dashboard (single file)
-├── client/
-│   └── license-client.cjs  # License validation runtime
-├── build-tool/
-│   └── build-protected.cjs # Source wrapper for build
-├── README.md               # This file
-└── package.json            # Dependencies
-```
-
----
-
-## 🔧 API Endpoints
-
-### Public
+### Public Endpoints
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| POST | `/api/validate` | Validate license key |
-| POST | `/api/heartbeat` | Heartbeat check |
+| GET | `/api/v1/health` | Health check |
+| GET | `/api/v1/public-key` | Get public key (PEM) |
+| POST | `/api/v1/activate` | Activate license |
+| POST | `/api/v1/validate` | Validate activation |
+| POST | `/api/v1/reset-hwid` | Reset HWID |
 
-### Admin (Requires `x-admin-secret` header)
+### Admin Endpoints
+
+Requires `x-admin-secret` header.
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| GET | `/admin/stats` | Get system stats |
-| GET | `/admin/keys` | List all licenses |
-| POST | `/admin/key` | Create new license |
-| PUT | `/admin/key/:keyId` | Update license |
-| DELETE | `/admin/key/:keyId` | Revoke/delete license |
+| GET | `/admin/stats` | System statistics |
+| GET | `/admin/keys` | List active keys |
+| GET | `/admin/keys/trash` | List trashed keys |
+| POST | `/admin/keys` | Create new key |
+| POST | `/admin/keys/revoke` | Revoke key |
+| POST | `/admin/keys/unrevoke` | Unrevoke key |
+| POST | `/admin/keys/bulk` | Bulk operations |
+| POST | `/admin/clean-all` | ⚠️ Delete all data |
+| GET | `/admin/audit-log` | View audit logs |
 | POST | `/admin/build` | Build protected binary |
-| GET | `/admin/logs` | Get audit logs |
 
 ---
 
-## 🌐 Deploy to Render
+## 🔒 Security
 
-### 1. Prepare Repository
+### Implemented Measures
 
-Đảm bảo branch `Beta` đã push lên GitHub.
+✅ **Cryptographic Security**
+- Ed25519 digital signatures
+- SHA-256 hashing
+- Timing-safe comparison
 
-### 2. Create Render Blueprint
+✅ **Access Control**
+- Admin secret authentication
+- IP-based brute-force protection
+- Rate limiting
 
-1. Truy cập https://render.com
-2. Create new **Web Service**
-3. Connect repository GitHub
-4. Chọn branch: `Beta`
+✅ **Network Security**
+- HTTPS redirect (production)
+- Security headers (Helmet)
+- CORS configuration
 
-### 3. Configure Environment
+✅ **Data Protection**
+- Hashed license keys
+- Parameterized SQL queries
+- Soft delete with recovery
 
-```
-NODE_ENV=production
-PORT=4100
-RAVEN_ADMIN_SECRET=<your-secret-key>
-DATABASE_URL=https://<your-turso-db-url>
-```
+### Security Recommendations
 
-### 4. Build & Start Commands
+⚠️ **Before Production:**
+1. Set ADMIN_SECRET via ENV only (no file fallback)
+2. Enable HTTPS
+3. Configure proper CORS
+4. Run `npm audit` regularly
+5. Encrypt database backups
+6. Monitor audit logs
+
+See [`SECURITY_AUDIT.md`](SECURITY_AUDIT.md) for detailed analysis.
+
+---
+
+## 🧪 Testing
 
 ```bash
-# Build
-npm install
-
-# Start
-node server.cjs
+npm test
 ```
 
-### 5. Prevent Sleep (Free Tier)
+### Test Coverage
+- ✅ HWID Generation (2 tests)
+- ✅ Key Generation Format (4 tests)
+- ✅ Key Hashing (3 tests)
+- ✅ Token Structure (5 tests)
+- ✅ Rate Limiter Logic (3 tests)
+- ✅ Admin Secret Validation (1 test)
+- ✅ Input Validation (2 tests)
+- ✅ Error Response Format (2 tests)
 
-Sử dụng service như UptimeRobot hoặc cronjob để ping endpoint `/health` mỗi 5 phút.
+**Total: 22 passing tests**
+
+---
+
+## 🚢 Deployment
+
+### Deploy to Render
+
+1. Push to GitHub
+2. Create Web Service on Render
+3. Set environment variables:
+   ```
+   NODE_ENV=production
+   PORT=4170
+   ADMIN_SECRET=<secure-random>
+   TURSO_URL=libsql://your-db.turso.io
+   TURSO_TOKEN=<your-token>
+   PRIVATE_KEY_PEM=<from-crypto-keys-output>
+   PUBLIC_KEY_PEM=<from-crypto-keys-output>
+   ```
+4. Build: `npm install`
+5. Start: `node server.cjs`
+
+### Docker Deployment
+
+```dockerfile
+FROM node:20-alpine
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci --only=production
+COPY . .
+EXPOSE 4170
+CMD ["node", "server.cjs"]
+```
 
 ---
 
 ## 🐛 Troubleshooting
 
-### Lỗi: "Branch update was rejected"
+### Common Issues
 
+**❌ ADMIN_SECRET not set**
 ```bash
-git fetch origin
-git reset --hard origin/Beta
-git push origin Beta --force
+export ADMIN_SECRET=$(openssl rand -base64 32)
 ```
 
-### Lỗi: "fetch is not defined"
-
-Đảm bảo Node.js version >= 18 (có built-in fetch). Hoặc install `node-fetch`:
-
+**❌ TURSO_TOKEN not set**
 ```bash
-npm install node-fetch
+turso db tokens create <db-name>
+export TURSO_TOKEN=<copied-token>
 ```
 
-### Lỗi: HWID mismatch khi di chuyển máy
+**❌ Build fails on Windows**
+```bash
+npm install --global windows-build-tools
+```
 
-License binding theo HWID nên sẽ không hoạt động trên máy khác. Cần:
-1. Revoke key cũ trên dashboard
-2. Tạo key mới với HWID của máy mới (hoặc để empty cho multi-device)
-
-### Lỗi: Build failed trên Windows
-
-Đảm bảo đã cài đặt:
-- Python 3.x (cho node-gyp)
-- Visual Studio Build Tools
-- `npm install --global windows-build-tools`
+**❌ License validation fails**
+- Check Tool ID matches exactly
+- Verify HWID hasn't changed
+- Ensure license isn't revoked/expired
+- Check network connectivity
 
 ---
 
 ## 📄 License
 
 **RavenHubz License System** © 2024  
-Developed with 🌊 by RavenHubz Team  
-Theme: Tokyo Ocean Developer
+Licensed under ISC License
 
 ---
 
 ## 📞 Support
 
-- **Dashboard:** `/admin/dashboard`
-- **API Docs:** See above
-- **Issues:** GitHub Issues tab
+- **Dashboard**: `/admin/dashboard`
+- **Security Report**: [`SECURITY_AUDIT.md`](SECURITY_AUDIT.md)
+- **GitHub Issues**: https://github.com/NggKhaiz/RavenHub-License-System/issues
 
 ---
 
-*Built for developers who demand security and style.*
+*Built with ❤️ by RavenHubz Team*  
+*Theme: Catppuccin Mocha*

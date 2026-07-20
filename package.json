@@ -7,7 +7,8 @@
     "start": "node server.cjs",
     "dev": "node --watch server.cjs",
     "build": "cd build-tool && node build-protected.cjs",
-    "admin": "node admin-cli.cjs"
+    "admin": "node admin-cli.cjs",
+    "test": "node test.test.cjs"
   },
   "dependencies": {
     "@libsql/client": "^0.14.0",
