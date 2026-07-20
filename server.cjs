@@ -56,14 +56,78 @@ function destroySession(sessionId) {
   sessions.delete(sessionId);
 }
 
-// Admin credentials storage (file-based for simplicity, can be upgraded to DB)
+// Admin credentials storage (database-based for persistence across deployments)
+// On Render, when DB is fresh or reset, this will auto-create default admin account
 const ADMIN_CREDS_FILE = path.join(__dirname, 'admin-creds.local');
 
-function loadAdminCreds() {
+async function loadAdminCredsFromDb() {
+  try {
+    const db = require('./db.cjs');
+    // Check if admin_users table exists, create if not
+    try {
+      await db.getDb().execute(`
+        CREATE TABLE IF NOT EXISTS admin_users (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          username TEXT UNIQUE NOT NULL,
+          password_hash TEXT NOT NULL,
+          must_change_password INTEGER NOT NULL DEFAULT 1,
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER
+        )
+      `);
+    } catch (e) {
+      console.error('Error creating admin_users table:', e.message);
+    }
+    
+    // Try to get existing admin user
+    const res = await db.getDb().execute('SELECT * FROM admin_users WHERE id = 1 LIMIT 1');
+    if (res.rows && res.rows.length > 0) {
+      const row = res.rows[0];
+      return {
+        username: row.username,
+        passwordHash: row.password_hash,
+        mustChange: row.must_change_password === 1,
+        createdAt: row.created_at,
+        updatedAt: row.updated_at
+      };
+    }
+    
+    // No admin user exists - this is first run or DB was reset
+    // Create default admin account with must_change_password = true
+    const now = Date.now();
+    const defaultCreds = {
+      username: DEFAULT_USERNAME,
+      passwordHash: DEFAULT_PASSWORD_HASH,
+      mustChange: true,
+      createdAt: now,
+      updatedAt: null
+    };
+    
+    await db.getDb().execute({
+      sql: 'INSERT INTO admin_users (username, password_hash, must_change_password, created_at) VALUES (?, ?, 1, ?)',
+      args: [DEFAULT_USERNAME, DEFAULT_PASSWORD_HASH, now]
+    });
+    
+    console.warn('\n⚠️  Đây là lần đầu tiên chạy hoặc DB đã được reset — đã tạo tài khoản admin mặc định:');
+    console.warn('   Username: admin');
+    console.warn('   Password: admin123');
+    console.warn('   ⚠️  Bạn SẼ được yêu cầu đổi mật khẩu ngay khi đăng nhập!\n');
+    
+    return defaultCreds;
+  } catch (e) {
+    console.error('Error loading admin credentials from DB:', e.message);
+    // Fallback to file-based storage if DB fails
+    return loadAdminCredsFromFile();
+  }
+}
+
+function loadAdminCredsFromFile() {
+  // Legacy file-based fallback (for local dev without DB init)
   if (process.env.ADMIN_USERNAME && process.env.ADMIN_PASSWORD_HASH) {
     return {
       username: process.env.ADMIN_USERNAME,
-      passwordHash: process.env.ADMIN_PASSWORD_HASH
+      passwordHash: process.env.ADMIN_PASSWORD_HASH,
+      mustChange: false
     };
   }
   if (fs.existsSync(ADMIN_CREDS_FILE)) {
@@ -72,18 +136,41 @@ function loadAdminCreds() {
   // First run - create default creds file
   const creds = { username: DEFAULT_USERNAME, passwordHash: DEFAULT_PASSWORD_HASH, mustChange: true };
   fs.writeFileSync(ADMIN_CREDS_FILE, JSON.stringify(creds), { mode: 0o600 });
-  console.warn('\n⚠️  Admin credentials chưa được set — đã tạo tài khoản mặc định:');
+  console.warn('\n⚠️  Admin credentials chưa được set — đã tạo tài khoản mặc định (file-based):');
   console.warn('   Username: admin');
   console.warn('   Password: admin123');
   console.warn('   ⚠️  Bạn sẽ được yêu cầu đổi mật khẩu khi đăng nhập lần đầu!\n');
   return creds;
 }
 
-function saveAdminCreds(creds) {
+async function saveAdminCredsToDb(creds) {
+  try {
+    const db = require('./db.cjs');
+    const now = Date.now();
+    await db.getDb().execute({
+      sql: 'UPDATE admin_users SET username = ?, password_hash = ?, must_change_password = ?, updated_at = ? WHERE id = 1',
+      args: [creds.username, creds.passwordHash, creds.mustChange ? 1 : 0, now]
+    });
+    return true;
+  } catch (e) {
+    console.error('Error saving admin credentials to DB:', e.message);
+    return false;
+  }
+}
+
+function saveAdminCredsToFile(creds) {
   fs.writeFileSync(ADMIN_CREDS_FILE, JSON.stringify(creds), { mode: 0o600 });
 }
 
-let adminCreds = loadAdminCreds();
+async function saveAdminCreds(creds) {
+  // Try DB first, fallback to file
+  const savedToDb = await saveAdminCredsToDb(creds);
+  if (!savedToDb) {
+    saveAdminCredsToFile(creds);
+  }
+}
+
+let adminCreds = null;
 
 // Legacy ADMIN_SECRET support (fallback for backward compatibility)
 const ADMIN_SECRET = (() => {
@@ -255,7 +342,7 @@ app.post('/auth/login', async (req, res) => {
 });
 
 // Change password endpoint (requires session)
-app.post('/auth/change-password', (req, res) => {
+app.post('/auth/change-password', async (req, res) => {
   try {
     const sessionId = req.get('x-session-id');
     const session = validateSession(sessionId);
@@ -279,7 +366,9 @@ app.post('/auth/change-password', (req, res) => {
       passwordHash: bcrypt.hashSync(newPassword, 10),
       mustChange: false
     };
-    saveAdminCreds(newCreds);
+    
+    // Save to database (or file fallback)
+    await saveAdminCreds(newCreds);
     adminCreds = newCreds;
 
     res.json({ ok: true });
@@ -659,6 +748,9 @@ async function start() {
   try {
     await db.initDb();
     console.log('✅ Database connected');
+    
+    // Load admin credentials from database (creates default if first run)
+    adminCreds = await loadAdminCredsFromDb();
   } catch (e) {
     console.error('💥 Không kết nối được Turso database.');
     if (String(e.message || '').includes('401') || e.code === 'SERVER_ERROR') {

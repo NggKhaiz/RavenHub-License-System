@@ -241,12 +241,12 @@
 let SERVER = localStorage.getItem('rvhz_server') || '';
 let SESSION_ID = sessionStorage.getItem('rvhz_session_id') || '';
 let USERNAME = sessionStorage.getItem('rvhz_username') || '';
+let mustChangePassword = sessionStorage.getItem('rvhz_must_change') === '1';
 let allKeys = [];
 let allTrash = [];
 let selectedKeys = new Set();
 let selectedTrash = new Set();
 let idleTimer = null;
-let mustChangePassword = false;
 
 function toast(msg, isErr) {
   const t = document.getElementById('toast');
@@ -302,6 +302,8 @@ async function doLogin() {
     
     sessionStorage.setItem('rvhz_session_id', SESSION_ID);
     sessionStorage.setItem('rvhz_username', USERNAME);
+    // Store mustChangePassword in sessionStorage too for page refreshes
+    sessionStorage.setItem('rvhz_must_change', mustChangePassword ? '1' : '0');
     
     boot();
   } catch (e) {
@@ -320,6 +322,7 @@ async function logout() {
   }
   sessionStorage.removeItem('rvhz_session_id');
   sessionStorage.removeItem('rvhz_username');
+  sessionStorage.removeItem('rvhz_must_change');
   location.reload();
 }
 
@@ -662,6 +665,7 @@ async function changePassword() {
   const currentPassword = document.getElementById('currentPassword').value.trim();
   const newPassword = document.getElementById('newPassword').value.trim();
   const confirmNewPassword = document.getElementById('confirmNewPassword').value.trim();
+  const newUsername = document.getElementById('newUsername') ? document.getElementById('newUsername').value.trim() : null;
   
   if (!currentPassword || !newPassword || !confirmNewPassword) {
     document.getElementById('changePwdErr').textContent = 'Điền đủ các trường';
@@ -679,10 +683,11 @@ async function changePassword() {
   }
   
   try {
-    await api('POST', '/auth/change-password', { currentPassword, newPassword });
+    await api('POST', '/auth/change-password', { currentPassword, newPassword, newUsername });
     toast('Đã đổi mật khẩu thành công!');
     document.getElementById('changePasswordModal').style.display = 'none';
     mustChangePassword = false;
+    sessionStorage.setItem('rvhz_must_change', '0');
     loadAll();
     checkHealth();
   } catch (e) {
@@ -702,6 +707,7 @@ if (SERVER && SESSION_ID) boot(); else document.getElementById('gate').style.dis
     <p style="font-size:13px; color:var(--subtext0); margin:0 0 16px;">Đây là lần đăng nhập đầu tiên hoặc mật khẩu mặc định. Vui lòng đổi mật khẩu để bảo mật tài khoản.</p>
     
     <input id="currentPassword" type="password" placeholder="Mật khẩu hiện tại" style="width:100%; margin-bottom:12px;">
+    <input id="newUsername" type="text" placeholder="Tên đăng nhập mới (tuỳ chọn)" style="width:100%; margin-bottom:12px;">
     <input id="newPassword" type="password" placeholder="Mật khẩu mới (tối thiểu 6 ký tự)" style="width:100%; margin-bottom:12px;">
     <input id="confirmNewPassword" type="password" placeholder="Xác nhận mật khẩu mới" style="width:100%; margin-bottom:12px;">
     

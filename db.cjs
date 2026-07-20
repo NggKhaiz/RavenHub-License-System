@@ -25,6 +25,9 @@ function getDb() {
   return _db;
 }
 
+// Export getDb for use in server.cjs admin credentials loading
+module.exports.getDb = getDb;
+
 async function initDb() {
   const db = getDb();
   await db.executeMultiple(`
