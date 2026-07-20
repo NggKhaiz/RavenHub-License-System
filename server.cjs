@@ -19,16 +19,79 @@ const CLEANUP_INTERVAL  = parseInt(process.env.CLEANUP_INTERVAL_MS || String(6 *
 const SELF_PING_URL      = process.env.SELF_PING_URL || ''; // vd: https://myapp.onrender.com/api/v1/health
 const SELF_PING_INTERVAL = parseInt(process.env.SELF_PING_INTERVAL_MS || String(5 * 60000), 10); // 5 phút mặc định
 
-// ── Admin secret ────────────────────────────────────────────────
+// ── Admin secret + Web Auth System ──────────────────────────────────
+const bcrypt = require('bcryptjs');
+
+// Generate default credentials hash on first run
+const DEFAULT_USERNAME = 'admin';
+const DEFAULT_PASSWORD_HASH = bcrypt.hashSync('admin123', 10); // Will be forced to change
+
+// Session storage (in production, use Redis or database)
+const sessions = new Map();
+const SESSION_DURATION = 15 * 60 * 1000; // 15 minutes
+
+function generateSessionId() {
+  return crypto.randomBytes(32).toString('hex');
+}
+
+function createSession(username) {
+  const sessionId = generateSessionId();
+  sessions.set(sessionId, { username, createdAt: Date.now() });
+  return sessionId;
+}
+
+function validateSession(sessionId) {
+  if (!sessionId) return null;
+  const session = sessions.get(sessionId);
+  if (!session || Date.now() - session.createdAt > SESSION_DURATION) {
+    sessions.delete(sessionId);
+    return null;
+  }
+  // Extend session
+  session.createdAt = Date.now();
+  return session;
+}
+
+function destroySession(sessionId) {
+  sessions.delete(sessionId);
+}
+
+// Admin credentials storage (file-based for simplicity, can be upgraded to DB)
+const ADMIN_CREDS_FILE = path.join(__dirname, 'admin-creds.local');
+
+function loadAdminCreds() {
+  if (process.env.ADMIN_USERNAME && process.env.ADMIN_PASSWORD_HASH) {
+    return {
+      username: process.env.ADMIN_USERNAME,
+      passwordHash: process.env.ADMIN_PASSWORD_HASH
+    };
+  }
+  if (fs.existsSync(ADMIN_CREDS_FILE)) {
+    return JSON.parse(fs.readFileSync(ADMIN_CREDS_FILE, 'utf8'));
+  }
+  // First run - create default creds file
+  const creds = { username: DEFAULT_USERNAME, passwordHash: DEFAULT_PASSWORD_HASH, mustChange: true };
+  fs.writeFileSync(ADMIN_CREDS_FILE, JSON.stringify(creds), { mode: 0o600 });
+  console.warn('\n⚠️  Admin credentials chưa được set — đã tạo tài khoản mặc định:');
+  console.warn('   Username: admin');
+  console.warn('   Password: admin123');
+  console.warn('   ⚠️  Bạn sẽ được yêu cầu đổi mật khẩu khi đăng nhập lần đầu!\n');
+  return creds;
+}
+
+function saveAdminCreds(creds) {
+  fs.writeFileSync(ADMIN_CREDS_FILE, JSON.stringify(creds), { mode: 0o600 });
+}
+
+let adminCreds = loadAdminCreds();
+
+// Legacy ADMIN_SECRET support (fallback for backward compatibility)
 const ADMIN_SECRET = (() => {
   if (process.env.ADMIN_SECRET) return process.env.ADMIN_SECRET;
   const f = path.join(__dirname, 'admin-secret.local');
   if (fs.existsSync(f)) return fs.readFileSync(f, 'utf8').trim();
-  const s = crypto.randomBytes(24).toString('base64url');
-  fs.writeFileSync(f, s, { mode: 0o600 });
-  console.warn('\n⚠️  ADMIN_SECRET chưa được set — đã tạo tự động, lưu vào admin-secret.local');
-  console.warn('⚠️  Trên hosting THẬT: set ADMIN_SECRET env var thay vì dùng file này.\n');
-  return s;
+  // Don't auto-create anymore - use new auth system
+  return null;
 })();
 
 // ── Auth middleware + brute-force lockout ─────────────────────────
@@ -37,7 +100,30 @@ const ADMIN_FAIL_WINDOW_MS = 600000;  // 10 phút
 const ADMIN_LOCKOUT_MS = 900000;      // khoá 15 phút
 const adminFailures = new Map(); // ip -> { count, windowStart, lockUntil }
 
+// New session-based auth middleware
+function requireAuth(req, res, next) {
+  const sessionId = req.get('x-session-id');
+  const session = validateSession(sessionId);
+  
+  if (!session) {
+    return res.status(401).json({ error: 'unauthorized' });
+  }
+  
+  // Check if password change is required
+  if (adminCreds.mustChange === true && !req.path.startsWith('/auth/change-password')) {
+    return res.status(403).json({ error: 'password_change_required' });
+  }
+  
+  next();
+}
+
+// Legacy ADMIN_SECRET middleware (for backward compatibility)
 function requireAdmin(req, res, next) {
+  // If ADMIN_SECRET is not set, fall back to session-based auth
+  if (!ADMIN_SECRET) {
+    return requireAuth(req, res, next);
+  }
+  
   const ip = req.ip || 'unknown';
   const now = Date.now();
   const f = adminFailures.get(ip);
@@ -47,7 +133,7 @@ function requireAdmin(req, res, next) {
   }
 
   const got = req.get('x-admin-secret') || '';
-  const ok = got.length === ADMIN_SECRET.length && crypto.timingSafeEqual(Buffer.from(got), Buffer.from(ADMIN_SECRET));
+  const ok = ADMIN_SECRET && got.length === ADMIN_SECRET.length && crypto.timingSafeEqual(Buffer.from(got), Buffer.from(ADMIN_SECRET));
 
   if (!ok) {
     const rec = (f && now - f.windowStart < ADMIN_FAIL_WINDOW_MS) ? f : { count: 0, windowStart: now, lockUntil: 0 };
@@ -116,6 +202,109 @@ app.use(express.json({ limit: '16kb' }));
 // ═══════════════════════════════ HEALTH ═══════════════════════════
 app.get('/api/v1/health', (_req, res) => res.json({ ok: true, ts: Date.now() }));
 app.get('/api/v1/public-key', (_req, res) => res.type('text/plain').send(getPublicKeyPem()));
+
+// ═══════════════════════════════ AUTH API ═════════════════════════
+
+// Check if first-time setup is needed
+app.get('/auth/first-run', (_req, res) => {
+  res.json({ firstRun: adminCreds.mustChange === true });
+});
+
+// Login endpoint
+app.post('/auth/login', async (req, res) => {
+  try {
+    const { username, password } = req.body || {};
+    if (!username || !password) {
+      return res.status(400).json({ error: 'username and password required' });
+    }
+
+    // Check brute force
+    const ip = req.ip || 'unknown';
+    const now = Date.now();
+    const f = adminFailures.get(ip);
+    if (f && f.lockUntil && now < f.lockUntil) {
+      return res.status(429).json({ error: 'locked_out', retryAfterMs: f.lockUntil - now });
+    }
+
+    // Verify credentials
+    const validUser = username === adminCreds.username;
+    const validPass = validUser && await bcrypt.compare(password, adminCreds.passwordHash);
+
+    if (!validUser || !validPass) {
+      // Record failure
+      const rec = (f && now - f.windowStart < ADMIN_FAIL_WINDOW_MS) ? f : { count: 0, windowStart: now, lockUntil: 0 };
+      rec.count += 1;
+      if (rec.count >= ADMIN_FAIL_LIMIT) rec.lockUntil = now + ADMIN_LOCKOUT_MS;
+      adminFailures.set(ip, rec);
+      return res.status(401).json({ error: 'invalid_credentials' });
+    }
+
+    // Success - clear failures and create session
+    adminFailures.delete(ip);
+    const sessionId = createSession(username);
+    
+    res.json({ 
+      ok: true, 
+      sessionId,
+      mustChangePassword: adminCreds.mustChange === true
+    });
+  } catch (e) {
+    console.error('/auth/login error:', e);
+    res.status(500).json({ error: 'server_error' });
+  }
+});
+
+// Change password endpoint (requires session)
+app.post('/auth/change-password', (req, res) => {
+  try {
+    const sessionId = req.get('x-session-id');
+    const session = validateSession(sessionId);
+    if (!session) {
+      return res.status(401).json({ error: 'unauthorized' });
+    }
+
+    const { currentPassword, newPassword, newUsername } = req.body || {};
+    if (!newPassword || newPassword.length < 6) {
+      return res.status(400).json({ error: 'new_password_too_short' });
+    }
+
+    // Verify current password
+    if (!bcrypt.compareSync(currentPassword, adminCreds.passwordHash)) {
+      return res.status(401).json({ error: 'current_password_invalid' });
+    }
+
+    // Update credentials
+    const newCreds = {
+      username: newUsername || adminCreds.username,
+      passwordHash: bcrypt.hashSync(newPassword, 10),
+      mustChange: false
+    };
+    saveAdminCreds(newCreds);
+    adminCreds = newCreds;
+
+    res.json({ ok: true });
+  } catch (e) {
+    console.error('/auth/change-password error:', e);
+    res.status(500).json({ error: 'server_error' });
+  }
+});
+
+// Logout endpoint
+app.post('/auth/logout', (req, res) => {
+  const sessionId = req.get('x-session-id');
+  if (sessionId) destroySession(sessionId);
+  res.json({ ok: true });
+});
+
+// Session validation endpoint
+app.get('/auth/validate', (req, res) => {
+  const sessionId = req.get('x-session-id');
+  const session = validateSession(sessionId);
+  if (!session) {
+    return res.status(401).json({ valid: false });
+  }
+  res.json({ valid: true, username: session.username, mustChangePassword: adminCreds.mustChange === true });
+});
 
 // ═══════════════════════════════ CLIENT API ═══════════════════════
 

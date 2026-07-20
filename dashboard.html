@@ -78,7 +78,8 @@
 <div id="gate" class="gate" style="display:none">
   <h2>🔑 ravenhubz</h2>
   <input id="urlInput" placeholder="Server URL (https://xxx.onrender.com)">
-  <input id="secretInput" type="password" placeholder="Admin Secret">
+  <input id="usernameInput" placeholder="Username (default: admin)">
+  <input id="passwordInput" type="password" placeholder="Password (default: admin123)">
   <button onclick="doLogin()" style="width:100%">Đăng nhập</button>
   <div id="loginErr" class="err-msg"></div>
 </div>
@@ -86,7 +87,10 @@
 <div id="app" style="display:none">
   <header>
     <h1><span class="dot" id="statusDot"></span>ravenhubz <span>License</span></h1>
-    <button class="secondary" onclick="logout()">Đăng xuất</button>
+    <div class="row" style="gap:12px; align-items:center;">
+      <span class="muted" style="font-size:12px;">👤 <span id="usernameDisplay"></span></span>
+      <button class="secondary" onclick="logout()">Đăng xuất</button>
+    </div>
   </header>
   <main>
     <div class="stats" id="stats"></div>
@@ -235,12 +239,14 @@
 
 <script>
 let SERVER = localStorage.getItem('rvhz_server') || '';
-let SECRET = sessionStorage.getItem('rvhz_secret') || '';
+let SESSION_ID = sessionStorage.getItem('rvhz_session_id') || '';
+let USERNAME = sessionStorage.getItem('rvhz_username') || '';
 let allKeys = [];
 let allTrash = [];
 let selectedKeys = new Set();
 let selectedTrash = new Set();
 let idleTimer = null;
+let mustChangePassword = false;
 
 function toast(msg, isErr) {
   const t = document.getElementById('toast');
@@ -249,9 +255,16 @@ function toast(msg, isErr) {
   setTimeout(() => t.className = 'toast', 2500);
 }
 
-async function api(method, p, body) {
+async function api(method, p, body, useSession = true) {
+  const headers = { 'content-type': 'application/json' };
+  if (useSession && SESSION_ID) {
+    headers['x-session-id'] = SESSION_ID;
+  } else if (!useSession && SECRET) {
+    // Legacy fallback
+    headers['x-admin-secret'] = SECRET;
+  }
   const res = await fetch(SERVER + p, {
-    method, headers: { 'content-type': 'application/json', 'x-admin-secret': SECRET },
+    method, headers,
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
@@ -259,15 +272,56 @@ async function api(method, p, body) {
   return data;
 }
 
-function doLogin() {
+async function doLogin() {
   SERVER = document.getElementById('urlInput').value.trim().replace(/\/$/, '');
-  SECRET = document.getElementById('secretInput').value.trim();
-  if (!SERVER || !SECRET) { document.getElementById('loginErr').textContent = 'Nhập đủ URL và Admin Secret'; return; }
+  const username = document.getElementById('usernameInput').value.trim();
+  const password = document.getElementById('passwordInput').value.trim();
+  
+  if (!SERVER || !username || !password) { 
+    document.getElementById('loginErr').textContent = 'Nhập đủ URL, username và password'; 
+    return; 
+  }
+  
   localStorage.setItem('rvhz_server', SERVER);
-  sessionStorage.setItem('rvhz_secret', SECRET);
-  boot();
+  
+  try {
+    const res = await fetch(SERVER + '/auth/login', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ username, password })
+    });
+    const data = await res.json();
+    
+    if (!res.ok) {
+      throw new Error(data.error || 'Đăng nhập thất bại');
+    }
+    
+    SESSION_ID = data.sessionId;
+    USERNAME = username;
+    mustChangePassword = data.mustChangePassword;
+    
+    sessionStorage.setItem('rvhz_session_id', SESSION_ID);
+    sessionStorage.setItem('rvhz_username', USERNAME);
+    
+    boot();
+  } catch (e) {
+    document.getElementById('loginErr').textContent = e.message;
+  }
 }
-function logout() { sessionStorage.removeItem('rvhz_secret'); location.reload(); }
+
+async function logout() {
+  if (SESSION_ID) {
+    try {
+      await fetch(SERVER + '/auth/logout', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-session-id': SESSION_ID }
+      });
+    } catch (e) {}
+  }
+  sessionStorage.removeItem('rvhz_session_id');
+  sessionStorage.removeItem('rvhz_username');
+  location.reload();
+}
 
 // Tự đăng xuất sau 15 phút không thao tác — bảo mật cho phiên dashboard.
 function resetIdleTimer() {
@@ -278,11 +332,26 @@ function resetIdleTimer() {
 
 async function boot() {
   try {
-    await api('GET', '/admin/stats');
+    // Validate session first
+    const validation = await api('GET', '/auth/validate');
+    if (!validation.valid) {
+      throw new Error('Session không hợp lệ');
+    }
+    
+    USERNAME = validation.username;
+    mustChangePassword = validation.mustChangePassword;
+    
     document.getElementById('gate').style.display = 'none';
     document.getElementById('app').style.display = 'block';
-    loadAll();
-    checkHealth();
+    document.getElementById('usernameDisplay').textContent = USERNAME;
+    
+    // Check if password change is required
+    if (mustChangePassword) {
+      showChangePasswordModal();
+    } else {
+      loadAll();
+      checkHealth();
+    }
     resetIdleTimer();
   } catch (e) {
     document.getElementById('gate').style.display = 'block';
@@ -580,9 +649,67 @@ async function cleanAll() {
   catch (e) { toast('Lỗi: ' + e.message, true); }
 }
 
+// Change password modal functions
+function showChangePasswordModal() {
+  const modal = document.getElementById('changePasswordModal');
+  if (modal) {
+    modal.style.display = 'block';
+    document.getElementById('changePwdErr').textContent = '';
+  }
+}
+
+async function changePassword() {
+  const currentPassword = document.getElementById('currentPassword').value.trim();
+  const newPassword = document.getElementById('newPassword').value.trim();
+  const confirmNewPassword = document.getElementById('confirmNewPassword').value.trim();
+  
+  if (!currentPassword || !newPassword || !confirmNewPassword) {
+    document.getElementById('changePwdErr').textContent = 'Điền đủ các trường';
+    return;
+  }
+  
+  if (newPassword.length < 6) {
+    document.getElementById('changePwdErr').textContent = 'Mật khẩu mới phải có ít nhất 6 ký tự';
+    return;
+  }
+  
+  if (newPassword !== confirmNewPassword) {
+    document.getElementById('changePwdErr').textContent = 'Mật khẩu xác nhận không khớp';
+    return;
+  }
+  
+  try {
+    await api('POST', '/auth/change-password', { currentPassword, newPassword });
+    toast('Đã đổi mật khẩu thành công!');
+    document.getElementById('changePasswordModal').style.display = 'none';
+    mustChangePassword = false;
+    loadAll();
+    checkHealth();
+  } catch (e) {
+    document.getElementById('changePwdErr').textContent = e.message;
+  }
+}
+
 const urlInputEl = document.getElementById('urlInput');
 if (SERVER) urlInputEl.value = SERVER;
-if (SERVER && SECRET) boot(); else document.getElementById('gate').style.display = 'block';
+if (SERVER && SESSION_ID) boot(); else document.getElementById('gate').style.display = 'block';
 </script>
+
+<!-- Change Password Modal -->
+<div id="changePasswordModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.7); z-index:100; justify-content:center; align-items:center;">
+  <div style="background:var(--mantle); border-radius:12px; padding:24px; max-width:380px; width:90%;">
+    <h3 style="margin:0 0 16px; color:var(--red);">⚠️ Đổi mật khẩu bắt buộc</h3>
+    <p style="font-size:13px; color:var(--subtext0); margin:0 0 16px;">Đây là lần đăng nhập đầu tiên hoặc mật khẩu mặc định. Vui lòng đổi mật khẩu để bảo mật tài khoản.</p>
+    
+    <input id="currentPassword" type="password" placeholder="Mật khẩu hiện tại" style="width:100%; margin-bottom:12px;">
+    <input id="newPassword" type="password" placeholder="Mật khẩu mới (tối thiểu 6 ký tự)" style="width:100%; margin-bottom:12px;">
+    <input id="confirmNewPassword" type="password" placeholder="Xác nhận mật khẩu mới" style="width:100%; margin-bottom:12px;">
+    
+    <div id="changePwdErr" class="err-msg" style="margin-bottom:12px;"></div>
+    
+    <button onclick="changePassword()" style="width:100%">Đổi mật khẩu</button>
+  </div>
+</div>
+
 </body>
 </html>
