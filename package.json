@@ -1,0 +1,47 @@
+{
+  "name": "cypher-shield",
+  "version": "15.0.0",
+  "description": "RavenHub-License-System v15 \u2014 The Absolute Ultimate Sovereign Cyber-Fortress Compiler & Stealth Cloaked Licensing Engine (https://github.com/NggKhaiz/RavenHub-License-System) [Anti-VM, WebDAV Backup, WebAuthn Passkeys, TOTP 2FA, Canvas Analytics, Memory Scrubbing, Self-Hashing]",
+  "type": "commonjs",
+  "main": "server/server.js",
+  "scripts": {
+    "start": "node server/server.js",
+    "dev": "node server/server.js",
+    "compile": "node compiler.js",
+    "test:handshake": "node test/test-handshake.js",
+    "test:penetration": "node test/penetration_test.js",
+    "db:reset": "rm -rf data/cypher.db data/db.json data/keys.json && echo 'DB reset \u2014 ECDSA+ECDH+JWT regenerated'"
+  },
+  "dependencies": {
+    "better-sqlite3": "^9.1.1",
+    "bytenode": "^1.3.0",
+    "cors": "^2.8.5",
+    "express": "^4.18.2",
+    "javascript-obfuscator": "^4.1.1"
+  },
+  "optionalDependencies": {
+    "pkg": "^5.8.1"
+  },
+  "engines": {
+    "node": "20.20.2"
+  },
+  "keywords": [
+    "ecdh",
+    "ecdsa",
+    "hmac",
+    "bytenode",
+    "time-guard",
+    "licensing",
+    "zero-knowledge",
+    "compiler"
+  ],
+  "author": "Raven Hub \u2014 CYPHER-SHIELD-v5",
+  "license": "SEE LICENSE IN LICENSE.md",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/NggKhaiz/RavenHub-License-System"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

@@ -1,0 +1,54 @@
+# CYPHER-SHIELD v9.0 — RavenHub-License-System
+# https://github.com/NggKhaiz/RavenHub-License-System
+# Standardized Sovereign Compiler — Node.js v20.20.2 pinned (prevents bytenode Invalid bytecode)
+# Dual-Mode Persistent DB: Supabase/Neon PG ↔ SQLite fallback, ECDH Tunnel, Cloaking Stealth
+# Usage:
+#   docker-compose up --build
+#   # Or for Render/Railway: set DATABASE_URL env to Supabase/Neon connection string (free, no KYC)
+
+version: '3.8'
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: cypher-shield:v9.0-node20.20.2
+    container_name: cypher-shield-v9
+    ports:
+      - "5000:5000"
+    environment:
+      # Core secrets — auto-generated if not set, but set for persistence across restarts
+      - NODE_ENV=production
+      - PORT=5000
+      - HOST=0.0.0.0
+      # From data/keys.json or generate: crypto.randomBytes(32).toString('hex')
+      - JWT_SECRET=${JWT_SECRET:-}
+      - MASTER_KEY=${MASTER_KEY:-}
+      - HWID_SALT=${HWID_SALT:-}
+      # Persistent DB — set to Supabase/Neon URL to survive ephemeral disk wipes (Render free tier restarts daily)
+      # Example: postgres://postgres:password@db.supabase.co:5432/postgres?sslmode=require
+      # Get free DB at: https://supabase.com (PostgreSQL) or https://neon.tech (PostgreSQL) — no KYC with disposable email
+      - DATABASE_URL=${DATABASE_URL:-}
+      - DB_PATH=/app/data/cypher.db
+      # Cloaking stealth — change for your deployment (v9.0 uses RAVENHUB_STEALTH_V9)
+      - STEALTH_PATH=${STEALTH_PATH:-/secret-amethyst-portal}
+      - STEALTH_KEY=${STEALTH_KEY:-RAVENHUB_STEALTH_V9}
+      - TOKEN_TTL_HOURS=4
+    volumes:
+      # Persistent volume for SQLite fallback (if DATABASE_URL not set)
+      # On Render, use Disk at /data and set DB_PATH=/data/cypher.db
+      - cypher_data:/app/data
+      # For local dev, mount ./data
+      # - ./data:/app/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "const port=process.env.PORT||5000; require('http').get('http://localhost:'+port+'/api/health', r=>{process.exit(r.statusCode===200?0:1)}).on('error',()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  cypher_data:
+    driver: local
