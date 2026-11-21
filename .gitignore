@@ -1,0 +1,35 @@
+# ── Secrets & runtime data (KHÔNG BAO GIỜ commit) ──
+.env
+.env.*
+!.env.example
+data/
+*.db
+*.db-shm
+*.db-wal
+
+# ── Build outputs ──
+dist/
+release/
+.pkg-cache/
+*.jsc
+.license_cache
+.cypher-token.json
+.cypher-permit
+cypher-backup.enc
+
+# ── Dependencies & tooling ──
+node_modules/
+npm-debug.log*
+.go-cache/
+.rust-target/
+
+# ── OS / editor ──
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/
+
+# ── Test artifacts ──
+test/.tmp/
+coverage/

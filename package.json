@@ -1,47 +1,50 @@
 {
-  "name": "cypher-shield",
-  "version": "15.0.0",
-  "description": "RavenHub-License-System v15 \u2014 The Absolute Ultimate Sovereign Cyber-Fortress Compiler & Stealth Cloaked Licensing Engine (https://github.com/NggKhaiz/RavenHub-License-System) [Anti-VM, WebDAV Backup, WebAuthn Passkeys, TOTP 2FA, Canvas Analytics, Memory Scrubbing, Self-Hashing]",
-  "type": "commonjs",
-  "main": "server/server.js",
+  "name": "ravenhub",
+  "version": "1.0.0",
+  "description": "RavenHub — multi-language code protection & licensing platform (Node.js, Lua, LuaU, Go, Rust). Security-first, zero-cost operation.",
+  "type": "module",
+  "private": true,
+  "main": "server/src/index.js",
+  "engines": {
+    "node": ">=20.0.0"
+  },
   "scripts": {
-    "start": "node server/server.js",
-    "dev": "node server/server.js",
-    "compile": "node compiler.js",
-    "test:handshake": "node test/test-handshake.js",
-    "test:penetration": "node test/penetration_test.js",
-    "db:reset": "rm -rf data/cypher.db data/db.json data/keys.json && echo 'DB reset \u2014 ECDSA+ECDH+JWT regenerated'"
+    "start": "node server/src/index.js",
+    "dev": "node --watch server/src/index.js",
+    "protect": "node packages/cli/src/index.js protect",
+    "test": "node --test test/unit/*.test.js test/integration/*.test.js",
+    "test:unit": "node --test test/unit/*.test.js",
+    "test:pen": "node test/pen/index.js",
+    "test:load": "node test/load/index.js",
+    "bench": "node test/bench/hotpath.mjs && bun test/bench/hotpath.mjs"
   },
   "dependencies": {
-    "better-sqlite3": "^9.1.1",
-    "bytenode": "^1.3.0",
-    "cors": "^2.8.5",
-    "express": "^4.18.2",
+    "better-sqlite3": "9.6.0",
+    "express": "^4.21.2"
+  },
+  "devDependencies": {
+    "bytenode": "^1.5.7",
+    "esbuild": "^0.28.2",
+    "fengari": "^0.1.5",
     "javascript-obfuscator": "^4.1.1"
   },
-  "optionalDependencies": {
-    "pkg": "^5.8.1"
-  },
-  "engines": {
-    "node": "20.20.2"
-  },
-  "keywords": [
-    "ecdh",
-    "ecdsa",
-    "hmac",
-    "bytenode",
-    "time-guard",
-    "licensing",
-    "zero-knowledge",
-    "compiler"
-  ],
-  "author": "Raven Hub \u2014 CYPHER-SHIELD-v5",
-  "license": "SEE LICENSE IN LICENSE.md",
   "repository": {
     "type": "git",
     "url": "https://github.com/NggKhaiz/RavenHub-License-System"
   },
-  "devDependencies": {
-    "esbuild": "^0.28.2"
+  "author": "RavenHub",
+  "license": "SEE LICENSE IN LICENSE.md",
+  "keywords": [
+    "licensing",
+    "obfuscation",
+    "hwid",
+    "code-protection",
+    "lua",
+    "luau",
+    "bytenode",
+    "garble"
+  ],
+  "bin": {
+    "foxforge": "./packages/cli/src/index.js"
   }
 }

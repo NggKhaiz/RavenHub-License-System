@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en" data-theme="mocha">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="dark" />
+  <title>FoxForge · Control</title>
+  <link rel="icon" href="/panel/assets/favicon-64.png" />
+  <style>
+    :root, [data-theme="mocha"] {
+      --base:#1e1e2e; --mantle:#181825; --crust:#11111b;
+      --surface0:#313244; --surface1:#45475a;
+      --text:#cdd6f4; --subtext1:#bac2de; --subtext0:#a6adc8; --overlay1:#7f849c;
+      --peach:#fab387; --mauve:#cba6f7; --blue:#89b4fa; --green:#a6e3a1;
+      --red:#f38ba8; --yellow:#f9e2af;
+      --radius:10px;
+      --font:ui-sans-serif,system-ui,"Segoe UI",Inter,Roboto,Helvetica,Arial,sans-serif;
+      --mono:ui-monospace,"JetBrains Mono","SF Mono",Menlo,Consolas,monospace;
+    }
+    * { box-sizing:border-box; }
+    html,body { margin:0; height:100%; }
+    body {
+      background:var(--base); color:var(--text); font-family:var(--font);
+      font-size:14.5px; line-height:1.5; -webkit-font-smoothing:antialiased;
+    }
+    .hidden { display:none !important; }
+
+    /* ── login ── */
+    #login-view { min-height:100dvh; display:grid; place-items:center; padding:24px; }
+    .auth-card {
+      width:min(380px,100%); background:var(--mantle); border:1px solid var(--surface0);
+      border-radius:14px; padding:32px 28px; box-shadow:0 20px 60px rgba(0,0,0,.35);
+    }
+    .brand { display:flex; align-items:center; gap:12px; margin-bottom:22px; }
+    .brand img { width:44px; height:44px; border-radius:10px; }
+    .brand h1 { font-size:18px; margin:0; letter-spacing:.3px; font-weight:650; }
+    .brand small { display:block; color:var(--overlay1); font-size:11.5px; font-weight:500; letter-spacing:.14em; text-transform:uppercase; }
+    label { display:block; font-size:12.5px; color:var(--subtext1); margin:14px 0 6px; font-weight:560; }
+    input {
+      width:100%; padding:10px 12px; border-radius:8px; border:1px solid var(--surface1);
+      background:var(--base); color:var(--text); font-size:14px; outline:none; font-family:var(--mono);
+    }
+    input:focus { border-color:var(--mauve); box-shadow:0 0 0 3px rgba(203,166,247,.15); }
+    button {
+      margin-top:20px; width:100%; padding:11px; border:none; border-radius:8px; cursor:pointer;
+      background:var(--peach); color:#11111b; font-weight:700; font-size:14px; letter-spacing:.02em;
+      transition:filter .15s ease;
+    }
+    button:hover { filter:brightness(1.06); }
+    button.ghost { background:transparent; border:1px solid var(--surface1); color:var(--subtext1); font-weight:560; }
+    .err { color:var(--red); font-size:13px; margin-top:12px; min-height:18px; }
+    .hint { color:var(--overlay1); font-size:12px; margin-top:16px; text-align:center; }
+
+    /* ── app shell ── */
+    header {
+      display:flex; align-items:center; justify-content:space-between; gap:16px;
+      padding:14px 26px; background:var(--mantle); border-bottom:1px solid var(--surface0);
+      position:sticky; top:0; z-index:5;
+    }
+    header .brand { margin:0; }
+    header .brand img { width:34px; height:34px; }
+    .who { display:flex; align-items:center; gap:14px; color:var(--subtext0); font-size:13.5px; }
+    .who button { margin:0; width:auto; padding:7px 16px; font-size:13px; }
+    main { max-width:1080px; margin:0 auto; padding:28px 26px 60px; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:14px; margin-bottom:26px; }
+    .stat {
+      background:var(--mantle); border:1px solid var(--surface0); border-radius:var(--radius);
+      padding:16px 18px;
+    }
+    .stat .k { color:var(--overlay1); font-size:11.5px; text-transform:uppercase; letter-spacing:.12em; font-weight:640; }
+    .stat .v { font-size:28px; font-weight:720; margin-top:6px; font-variant-numeric:tabular-nums; }
+    .stat .v.peach { color:var(--peach); } .stat .v.green { color:var(--green); } .stat .v.mauve { color:var(--mauve); }
+    .panel {
+      background:var(--mantle); border:1px solid var(--surface0); border-radius:var(--radius);
+      overflow:hidden; margin-bottom:22px;
+    }
+    .panel h2 {
+      font-size:12px; text-transform:uppercase; letter-spacing:.13em; color:var(--subtext1);
+      margin:0; padding:13px 18px; border-bottom:1px solid var(--surface0); font-weight:660;
+      display:flex; justify-content:space-between; align-items:center; gap:10px;
+    }
+    .panel h2 .tag { color:var(--overlay1); font-weight:520; letter-spacing:.04em; text-transform:none; }
+    table { width:100%; border-collapse:collapse; font-size:13.5px; }
+    th { text-align:left; color:var(--overlay1); font-weight:600; font-size:11.5px; letter-spacing:.08em; text-transform:uppercase; padding:10px 18px; background:rgba(49,50,68,.4); }
+    td { padding:11px 18px; border-top:1px solid var(--surface0); font-family:var(--mono); font-size:12.8px; }
+    td.plain { font-family:var(--font); }
+    .pill { display:inline-block; padding:2.5px 9px; border-radius:99px; font-size:11.5px; font-weight:680; font-family:var(--font); }
+    .pill.ok { background:rgba(166,227,161,.14); color:var(--green); }
+    .pill.bad { background:rgba(243,139,168,.14); color:var(--red); }
+    .pill.warn { background:rgba(249,226,175,.14); color:var(--yellow); }
+    .row-actions button { margin:0; width:auto; padding:4px 10px; font-size:12px; margin-right:6px; }
+    .empty { padding:26px; text-align:center; color:var(--overlay1); }
+    .issue { display:flex; gap:10px; padding:14px 18px; flex-wrap:wrap; align-items:end; border-top:1px solid var(--surface0); }
+    .issue div { flex:1; min-width:130px; }
+    .issue button { margin:0; width:auto; padding:10px 20px; flex:0 0 auto; }
+    .toast {
+      position:fixed; bottom:22px; right:22px; background:var(--crust); border:1px solid var(--surface1);
+      color:var(--text); padding:11px 16px; border-radius:9px; font-size:13.5px; opacity:0;
+      transform:translateY(8px); transition:all .22s ease; pointer-events:none; max-width:340px;
+    }
+    .toast.show { opacity:1; transform:none; }
+    .toast.err { border-color:var(--red); color:var(--red); }
+    @media (max-width:640px){ th:nth-child(4),td:nth-child(4){display:none;} }
+  </style>
+</head>
+<body>
+  <!-- LOGIN -->
+  <div id="login-view">
+    <form class="auth-card" id="login-form" autocomplete="on">
+      <div class="brand">
+        <img src="/panel/assets/logo-512.png" alt="FoxForge" />
+        <div><h1>FoxForge</h1><small>license control</small></div>
+      </div>
+      <label for="username">Username</label>
+      <input id="username" name="username" autocomplete="username" required spellcheck="false" />
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required />
+      <div id="totp-wrap" class="hidden">
+        <label for="totp">2FA code</label>
+        <input id="totp" name="totp" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" />
+      </div>
+      <button type="submit" id="login-btn">Sign in</button>
+      <div class="err" id="login-err"></div>
+      <div class="hint hidden" id="setup-hint">First run? Create the first admin account below.</div>
+      <button type="button" class="ghost hidden" id="setup-btn">Create first admin</button>
+    </form>
+  </div>
+
+  <!-- APP -->
+  <div id="app-view" class="hidden">
+    <header>
+      <div class="brand">
+        <img src="/panel/assets/logo-512.png" alt="" />
+        <div><h1>FoxForge</h1><small>license control</small></div>
+      </div>
+      <div class="who">
+        <span id="who-user"></span>
+        <button class="ghost" id="logout-btn" type="button">Sign out</button>
+      </div>
+    </header>
+    <main>
+      <div class="grid" id="stats-grid">
+        <div class="stat"><div class="k">Licenses</div><div class="v" id="st-total">–</div></div>
+        <div class="stat"><div class="k">Active</div><div class="v green" id="st-active">–</div></div>
+        <div class="stat"><div class="k">Apps</div><div class="v mauve" id="st-apps">–</div></div>
+        <div class="stat"><div class="k">Audit chain</div><div class="v peach" id="st-audit">–</div></div>
+      </div>
+
+      <div class="panel">
+        <h2>Applications <span class="tag" id="apps-tag"></span></h2>
+        <table id="apps-table">
+          <thead><tr><th>Slug</th><th>Name</th><th>Prefix</th><th>Status</th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <div class="empty hidden" id="apps-empty">No apps yet — create one below.</div>
+        <form class="issue" id="app-form">
+          <div><label>New app name</label><input id="app-name" placeholder="My Tool" required /></div>
+          <div><label>Key prefix</label><input id="app-prefix" placeholder="FOX" pattern="[A-Za-z0-9_-]{1,32}" /></div>
+          <button type="submit">Create app</button>
+        </form>
+      </div>
+
+      <div class="panel">
+        <h2>Issued keys <span class="tag" id="keys-tag"></span></h2>
+        <table id="keys-table">
+          <thead><tr><th>Key</th><th>App</th><th>Expires</th><th>Status</th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <div class="empty hidden" id="keys-empty">No keys issued yet.</div>
+        <form class="issue" id="key-form">
+          <div><label>App slug</label><input id="key-app" placeholder="demo" required /></div>
+          <div><label>Expiry</label>
+            <select id="key-expiry">
+              <option>hourly</option><option>daily</option><option>weekly</option>
+              <option selected>monthly</option><option>lifetime</option>
+            </select>
+          </div>
+          <div><label>Devices</label><input id="key-devices" type="number" min="1" max="64" value="1" /></div>
+          <div><label>Count</label><input id="key-count" type="number" min="1" max="50" value="1" /></div>
+          <button type="submit">Issue key</button>
+        </form>
+      </div>
+    </main>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <script src="/panel/app.js"></script>
+</body>
+</html>

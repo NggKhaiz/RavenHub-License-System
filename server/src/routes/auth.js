@@ -1,0 +1,152 @@
+/**
+ * FoxForge auth routes — bootstrap (first admin, permanently locked after),
+ * login (password + optional TOTP), rotating refresh, TOTP enrollment.
+ */
+import express from 'express';
+import {
+  hashPassword, verifyPassword, signJWT,
+  newRefreshToken, sha256hex,
+  totpSecret, totpVerify, totpOtpauth,
+} from '../services/auth.js';
+import { readCookie, makeRefreshCookie, REFRESH_COOKIE, requireJWT } from '../middleware/index.js';
+import { RavenError } from '../../../packages/core/src/errors.js';
+
+export function authRoutes({ config, db, audit, rateAuth }) {
+  const r = express.Router();
+  const q = {
+    countAdmins: db.prepare('SELECT COUNT(*) AS n FROM admins'),
+    getAdmin: db.prepare('SELECT * FROM admins WHERE username = ?'),
+    insertAdmin: db.prepare('INSERT INTO admins (username, password_hash, totp_secret, totp_enabled, created_at) VALUES (?,?,?,?,?)'),
+    setTotp: db.prepare('UPDATE admins SET totp_secret = ?, totp_enabled = 0 WHERE username = ?'),
+    enableTotp: db.prepare('UPDATE admins SET totp_enabled = 1 WHERE username = ?'),
+    insertRefresh: db.prepare('INSERT INTO refresh_tokens (id_hash, username, expires_at, revoked, created_at) VALUES (?,?,?,0,?)'),
+    getRefresh: db.prepare('SELECT * FROM refresh_tokens WHERE id_hash = ?'),
+    revokeRefresh: db.prepare('UPDATE refresh_tokens SET revoked = 1 WHERE id_hash = ?'),
+    revokeAll: db.prepare('UPDATE refresh_tokens SET revoked = 1 WHERE username = ?'),
+    pruneRefresh: db.prepare('DELETE FROM refresh_tokens WHERE expires_at < ?'),
+  };
+
+  const issueSession = (username, res) => {
+    const accessToken = signJWT({ sub: username, typ: 'access' }, config.jwtSecret, config.limits.jwtTtlSec);
+    const { raw, hash } = newRefreshToken();
+    const now = Date.now();
+    q.insertRefresh.run(hash, username, now + config.limits.refreshTtlSec * 1000, now);
+    q.pruneRefresh.run(now);
+    const secure = config.env === 'production';
+    res.setHeader('Set-Cookie', makeRefreshCookie(raw, config.limits.refreshTtlSec, secure));
+    return accessToken;
+  };
+
+  // rate limit every auth route by IP (strict)
+  r.use((req, res, next) => {
+    const { ipOf } = req.app.get('ctx').services;
+    const key = `auth:${ipOf(req)}`;
+    const chk = rateAuth.check(key);
+    if (!chk.ok) {
+      res.setHeader('Retry-After', String(chk.retryAfterSec));
+      res.status(429).json({ error: 'RATE_LIMITED' });
+      return;
+    }
+    next();
+  });
+
+  // ── bootstrap: ONLY when zero admins exist ─────────────────────
+  r.post('/bootstrap', express.json({ limit: '8kb' }), (req, res) => {
+    if (Number(q.countAdmins.get().n) > 0) {
+      audit.record('system', 'auth.bootstrap-denied', req.socket.remoteAddress || '');
+      res.status(403).json({ error: 'SETUP_LOCKED' });
+      return;
+    }
+    const { username, password } = req.body || {};
+    if (typeof username !== 'string' || !/^[a-z0-9_.-]{3,32}$/i.test(username)) {
+      res.status(400).json({ error: 'INVALID_FORMAT' });
+      return;
+    }
+    let hash;
+    try { hash = hashPassword(password, config.sessionPepper); }
+    catch { res.status(400).json({ error: 'WEAK_PASSWORD' }); return; }
+    q.insertAdmin.run(username, hash, null, 0, Date.now());
+    audit.record(username, 'auth.bootstrap', username);
+    res.json({ ok: true, token: issueSession(username, res) });
+  });
+
+  // ── login ───────────────────────────────────────────────────────
+  r.post('/login', express.json({ limit: '8kb' }), (req, res) => {
+    const { username, password, totp } = req.body || {};
+    const admin = typeof username === 'string' ? q.getAdmin.get(username) : null;
+    // constant-ish path: always run a verify (dummy hash if missing user)
+    const stored = admin?.password_hash ||
+      'scrypt$16384$8$1$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==';
+    const okPass = verifyPassword(String(password || ''), stored, config.sessionPepper);
+    if (!admin || !okPass) {
+      audit.record(username || 'unknown', 'auth.login-fail', '');
+      res.status(401).json({ error: 'UNAUTHORIZED' });
+      return;
+    }
+    if (admin.totp_enabled) {
+      if (!totpVerify(admin.totp_secret, String(totp || ''))) {
+        audit.record(admin.username, 'auth.login-totp-fail', '');
+        res.status(401).json({ error: 'TOTP_REQUIRED' });
+        return;
+      }
+    }
+    audit.record(admin.username, 'auth.login', admin.username);
+    res.json({ token: issueSession(admin.username, res), username: admin.username, totpEnabled: !!admin.totp_enabled });
+  });
+
+  // ── refresh (rotating) ─────────────────────────────────────────
+  r.post('/refresh', (req, res) => {
+    const raw = readCookie(req, REFRESH_COOKIE);
+    if (!raw) { res.status(401).json({ error: 'UNAUTHORIZED' }); return; }
+    const hash = sha256hex(raw);
+    const row = q.getRefresh.get(hash);
+    const now = Date.now();
+    if (!row || row.revoked || row.expires_at < now) {
+      res.status(401).json({ error: 'UNAUTHORIZED' });
+      return;
+    }
+    // rotate: revoke old, issue new
+    q.revokeRefresh.run(hash);
+    const admin = q.getAdmin.get(row.username);
+    if (!admin) { res.status(401).json({ error: 'UNAUTHORIZED' }); return; }
+    audit.record(admin.username, 'auth.refresh', admin.username);
+    res.json({ token: signJWT({ sub: admin.username, typ: 'access' }, config.jwtSecret, config.limits.jwtTtlSec) });
+  });
+
+  r.post('/logout', (req, res) => {
+    const raw = readCookie(req, REFRESH_COOKIE);
+    if (raw) q.revokeRefresh.run(sha256hex(raw));
+    res.setHeader('Set-Cookie', makeRefreshCookie('', 0, false));
+    res.json({ ok: true });
+  });
+
+  r.get('/me', requireJWT(config), (req, res) => {
+    const admin = q.getAdmin.get(req.user.sub);
+    if (!admin) { res.status(401).json({ error: 'UNAUTHORIZED' }); return; }
+    res.json({ username: admin.username, totpEnabled: !!admin.totp_enabled });
+  });
+
+  // ── TOTP enrollment (real RFC6238 — verify before enabling) ────
+  r.post('/totp/setup', requireJWT(config), (req, res) => {
+    const admin = q.getAdmin.get(req.user.sub);
+    if (!admin) { res.status(401).json({ error: 'UNAUTHORIZED' }); return; }
+    const secret = totpSecret();
+    q.setTotp.run(secret, admin.username);
+    audit.record(admin.username, 'totp.setup', admin.username);
+    res.json({ secret, otpauth: totpOtpauth(admin.username, secret) });
+  });
+
+  r.post('/totp/enable', requireJWT(config), express.json({ limit: '4kb' }), (req, res) => {
+    const admin = q.getAdmin.get(req.user.sub);
+    if (!admin || !admin.totp_secret) { res.status(400).json({ error: 'INVALID_FORMAT' }); return; }
+    if (!totpVerify(admin.totp_secret, String(req.body?.code || ''))) {
+      res.status(401).json({ error: 'TOTP_INVALID' });
+      return;
+    }
+    q.enableTotp.run(admin.username);
+    audit.record(admin.username, 'totp.enable', admin.username);
+    res.json({ ok: true });
+  });
+
+  return r;
+}
