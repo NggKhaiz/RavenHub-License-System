@@ -195,6 +195,21 @@ describe('live app hardening', () => {
     assert.equal(res.headers.get('x-powered-by'), null);
   });
 
+  test('CSP strict: no unsafe-inline; panel uses external stylesheet', async () => {
+    const res = await fetch(`${base}/panel/index.html`);
+    assert.equal(res.status, 200);
+    const csp = res.headers.get('content-security-policy');
+    assert.ok(csp, 'CSP header present on panel');
+    assert.doesNotMatch(csp, /unsafe-inline/, 'style-src must not allow unsafe-inline');
+    assert.match(csp, /style-src 'self'/);
+    const html = await res.text();
+    assert.doesNotMatch(html, /<style[\s>]/, 'panel must not ship inline <style>');
+    assert.match(html, /\/panel\/styles\.css/);
+    const css = await fetch(`${base}/panel/styles.css`);
+    assert.equal(css.status, 200, 'external stylesheet served');
+    assert.match(css.headers.get('content-type') || '', /text\/css/);
+  });
+
   test('cross-origin state-changing request → 403 ORIGIN_REJECTED', async () => {
     const res = await fetch(`${base}/api/v1/validate`, {
       method: 'POST',

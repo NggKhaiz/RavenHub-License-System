@@ -19,7 +19,7 @@ export function securityHeaders(req, res, next) {
   if (req.path.startsWith('/panel') || req.path === '/' || req.path === '/login') {
     res.setHeader(
       'Content-Security-Policy',
-      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+      "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
     );
   }
   // HSTS in production — trust one-hop x-forwarded-proto behind Render/nginx proxy

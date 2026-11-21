@@ -164,7 +164,7 @@ async function refreshAll() {
     // apps
     const appRows = apps.apps.map((a) => `<tr>
       <td>${esc(a.slug)}</td><td class="plain">${esc(a.name)}</td>
-      <td>${esc(a.key_prefix)}</td>
+      <td class="col-hide">${esc(a.key_prefix)}</td>
       <td><span class="pill ${a.status === 'active' ? 'ok' : 'bad'}">${esc(a.status)}</span></td>
     </tr>`).join('');
     $('apps-table').querySelector('tbody').innerHTML = appRows;
@@ -179,7 +179,7 @@ async function refreshAll() {
       return `<tr>
         <td>${esc(k.key)}</td>
         <td class="plain">${esc(k.app_slug || '—')}</td>
-        <td>${fmtDate(k.expires_at)}</td>
+        <td class="col-hide">${fmtDate(k.expires_at)}</td>
         <td><span class="pill ${cls}">${label}</span>
           <span class="row-actions">
             <button class="ghost" data-act="reset" data-id="${k.id}">Reset HWID</button>
