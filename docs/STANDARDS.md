@@ -63,3 +63,10 @@ npm run test:load                         # budget §2.3 (khi đổi server/runt
   `friendlyError()` cho uniform server codes · xóa dead boot code ·
   metric mauve→neutral (anti AI-tell, brand giữ ở focus/selection) ·
   tap-target ≥30px cho row actions · "Reset HWID" title case.
+- **2026-11-21 (deep pass)** — `security-review` + `impeccable audit`:
+  npm audit 5 vulns (1 critical) → **0** · CSP `style-src 'unsafe-inline'`
+  → `'self'` (styles.css tách ngoài, test red-green trong harden) ·
+  audit **18/20** (`docs/PANEL-AUDIT.md`) · mobile: không giấu cột
+  Status/nút hành động nữa · logo 160KB→5.3KB · reduced-motion ·
+  overflow-wrap · `var(--crust)`. Rendered gate vẫn BLOCKED (không có
+  Chrome) — báo `GATE: ERROR`, không fake pass.
