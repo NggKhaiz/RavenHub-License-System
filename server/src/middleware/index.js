@@ -93,6 +93,10 @@ export function errorHandler(err, req, res, _next) {
     res.status(400).json({ error: code });
     return;
   }
+  if (code === 'NOT_FOUND') {
+    res.status(404).json({ error: 'NOT_FOUND' });
+    return;
+  }
   if (code === 'UNAUTHORIZED') {
     res.status(401).json({ error: 'UNAUTHORIZED' });
     return;

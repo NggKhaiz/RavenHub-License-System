@@ -70,3 +70,11 @@ npm run test:load                         # budget §2.3 (khi đổi server/runt
   Status/nút hành động nữa · logo 160KB→5.3KB · reduced-motion ·
   overflow-wrap · `var(--crust)`. Rendered gate vẫn BLOCKED (không có
   Chrome) — báo `GATE: ERROR`, không fake pass.
+
+### CRM + CEO dashboard (task 2026-11-20)
+- **TDD**: `test/integration/crm.test.js` (9 tests) RED → GREEN; full suite **164 pass / 0 fail / 1 skip**.
+- **Backend**: `services/crm.js` (whitelist validation: email regex, cents integer, status enums, notes ≤2000, patch whitelist drop-unknown), `services/metrics.js` (platformMetrics — DRY `/stats`+`/ceo`), `routes/crm.js` (rateAdmin + requireJWT + JSON limits), `db`: bảng `customers`/`deals` + guarded `ALTER licenses ADD COLUMN customer_id` (app-level integrity, không FK để license sống sót khi xoá customer).
+- **errorHandler**: map `NOT_FOUND` → 404 `{error:'NOT_FOUND'}` (trước đó mọi RavenError('NOT_FOUND') thành 500).
+- **`issueKey`**: nhận `customerId` (validate tồn tại), trả `created[i].id` (lastInsertRowid) cho CRM UI.
+- **Frontend panel** (Operate mode): view-nav Dashboard/Customers/Apps/Keys; CEO KPI cards (`GET /ceo`: revenue cents→USD `Intl.NumberFormat`, pipeline, customers split, licenses, validations24h, audit ✓, health, build queue table, federation); Customers table + detail (status/notes patch, deals list + add deal + status change open→won/lost, licenses list, delete 2-step arm → unlink licences không xoá key); Keys bảng thêm cột Customer `<select>` → `PATCH /keys/:id/customer` (link/unlink inline).
+- **Gates**: impeccable detect panel/ **0** · copy-lint index.html **0 FAIL / 0 WARN** (em dash ≤ budget) · load **✅ RSS 116.8/120MB** · smoke E2E curl (bootstrap→customer→key+customerId→deal→/ceo→panel 200).

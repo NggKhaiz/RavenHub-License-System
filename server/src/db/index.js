@@ -89,6 +89,31 @@ CREATE TABLE IF NOT EXISTS licenses (
   UNIQUE (app_id, key)
 );
 
+CREATE TABLE IF NOT EXISTS customers (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  name       TEXT    NOT NULL,
+  email      TEXT    NOT NULL DEFAULT '',
+  company    TEXT    NOT NULL DEFAULT '',
+  status     TEXT    NOT NULL DEFAULT 'lead',
+  notes      TEXT    NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_customers_status ON customers(status, created_at);
+
+CREATE TABLE IF NOT EXISTS deals (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  customer_id  INTEGER NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+  title        TEXT    NOT NULL,
+  amount_cents INTEGER NOT NULL DEFAULT 0,
+  currency     TEXT    NOT NULL DEFAULT 'USD',
+  status       TEXT    NOT NULL DEFAULT 'open',
+  created_at   INTEGER NOT NULL,
+  closed_at    INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_deals_status ON deals(status, created_at);
+CREATE INDEX IF NOT EXISTS idx_deals_customer ON deals(customer_id);
+
 CREATE TABLE IF NOT EXISTS admins (
   username     TEXT PRIMARY KEY,
   password_hash TEXT   NOT NULL,
@@ -159,4 +184,11 @@ CREATE TABLE IF NOT EXISTS fed_state (
 
 export function migrate(db) {
   db.exec(SCHEMA);
+  // licenses ↔ CRM link: additive column, fail-closed guard (existing DBs
+  // predate it). No FK clause: app-level unlink keeps license rows intact
+  // when a customer is deleted (see services/crm.js deleteCustomer).
+  const cols = db.prepare('PRAGMA table_info(licenses)').all();
+  if (!cols.some((c) => c.name === 'customer_id')) {
+    db.exec('ALTER TABLE licenses ADD COLUMN customer_id INTEGER');
+  }
 }

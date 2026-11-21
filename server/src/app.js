@@ -13,6 +13,7 @@ import { authRoutes } from './routes/auth.js';
 import { validateRoutes } from './routes/validate.js';
 import { adminRoutes } from './routes/admin.js';
 import { buildRoutes } from './routes/builds.js';
+import { crmRoutes } from './routes/crm.js';
 import { federationRoutes } from './routes/federation.js';
 import { createBuildService } from './services/builds.js';
 import { createFedSync } from './services/fedsync.js';
@@ -78,6 +79,7 @@ export async function createApp(config) {
   // federation (central: HMAC batch pull · node: sync trigger) — own auth, before admin
   app.use('/api/federation', federationRoutes({ config, db, license, audit, rateFed }));
   app.use('/api', buildRoutes({ config, builds, rateAdmin }));
+  app.use('/api', crmRoutes({ config, db, audit, rateAdmin }));
   if (config.mode === 'node') {
     const fedSync = createFedSync({ config, db, audit });
     app.post('/api/sync', requireJWT(config), async (req, res, next) => {

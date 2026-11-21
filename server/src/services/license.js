@@ -60,9 +60,10 @@ export function createLicenseService({ db, config, audit, identity }) {
        VALUES (?,?,?,?,?,?,?,?,?)`
     ),
     insertLicense: db.prepare(
-      `INSERT INTO licenses (app_id, key, expiry_type, expires_at, max_devices, hwids, status, note, created_at, validation_count)
-       VALUES (?,?,?,?,?,?,'active',?, ?,0)`
+      `INSERT INTO licenses (app_id, key, expiry_type, expires_at, max_devices, hwids, status, note, created_at, validation_count, customer_id)
+       VALUES (?,?,?,?,?,?,'active',?, ?,0,?)`
     ),
+    customerExists: db.prepare('SELECT 1 FROM customers WHERE id = ?'),
     licenseByKey: db.prepare('SELECT * FROM licenses WHERE app_id = ? AND key = ?'),
     licensesByApp: db.prepare('SELECT * FROM licenses WHERE app_id = ? ORDER BY id DESC LIMIT ?'),
     allLicenses: db.prepare('SELECT l.*, a.slug AS app_slug FROM licenses l JOIN apps a ON a.id = l.app_id ORDER BY l.id DESC LIMIT ?'),
@@ -112,20 +113,27 @@ export function createLicenseService({ db, config, audit, identity }) {
   }
 
   // ── license issuance ────────────────────────────────────────────
-  function issueKey({ slug, expiry = 'monthly', maxDevices, count = 1, note = '' }) {
+  function issueKey({ slug, expiry = 'monthly', maxDevices, count = 1, note = '', customerId = null }) {
     const app = q.appBySlug.get(slug);
     if (!app) throw new RavenError('INVALID_FORMAT', 'unknown app');
     if (!EXPIRY_MS[expiry]) throw new RavenError('INVALID_FORMAT', 'unknown expiry');
+    let cid = null;
+    if (customerId !== undefined && customerId !== null) {
+      cid = Number(customerId);
+      if (!Number.isInteger(cid) || cid < 1 || !q.customerExists.get(cid)) {
+        throw new RavenError('INVALID_FORMAT', 'unknown customer');
+      }
+    }
     const n = Math.min(Math.max(1, count | 0), 100);
     const md = Math.min(Math.max(1, (maxDevices ?? app.default_devices) | 0), 64);
     const created = [];
     for (let i = 0; i < n; i++) {
       const { key, body, chk } = generateKey({ prefix: app.key_prefix, salt: app.key_check_salt });
       const expiresAt = Date.now() + EXPIRY_MS[expiry];
-      q.insertLicense.run(app.id, key, expiry, expiresAt, md, JSON.stringify([]), note || '', Date.now());
-      created.push({ key, expiry_type: expiry, expires_at: expiresAt, max_devices: md, body, chk });
+      const info = q.insertLicense.run(app.id, key, expiry, expiresAt, md, JSON.stringify([]), note || '', Date.now(), cid);
+      created.push({ id: Number(info.lastInsertRowid), key, expiry_type: expiry, expires_at: expiresAt, max_devices: md, body, chk });
     }
-    audit.record('admin', 'key.issue', slug, { count: n, expiry });
+    audit.record('admin', 'key.issue', slug, { count: n, expiry, customerId: cid });
     return created;
   }
 

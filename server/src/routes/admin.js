@@ -5,6 +5,7 @@
 import express from 'express';
 import { requireJWT } from '../middleware/index.js';
 import { ipOf } from '../services/ratelimit.js';
+import { platformMetrics } from '../services/metrics.js';
 
 export function adminRoutes({ config, license, audit, rateAdmin, db }) {
   const r = express.Router();
@@ -60,8 +61,8 @@ export function adminRoutes({ config, license, audit, rateAdmin, db }) {
 
   r.post('/keys/generate', json('8kb'), (req, res, next) => {
     try {
-      const { slug, expiry, maxDevices, count, note } = req.body || {};
-      res.json({ created: license.issueKey({ slug, expiry, maxDevices, count, note }) });
+      const { slug, expiry, maxDevices, count, note, customerId } = req.body || {};
+      res.json({ created: license.issueKey({ slug, expiry, maxDevices, count, note, customerId }) });
     } catch (e) { next(e); }
   });
 
@@ -89,22 +90,9 @@ export function adminRoutes({ config, license, audit, rateAdmin, db }) {
   // ── stats & audit ───────────────────────────────────────────────
   r.get('/stats', (req, res, next) => {
     try {
-      const base = license.stats();
-      const now = Date.now();
-      const v24 = db.prepare(
-        "SELECT COUNT(*) n FROM audit WHERE action LIKE 'license.validate%' AND ts > ?"
-      ).get(now - 86_400_000).n;
-      const bRows = db.prepare('SELECT status, COUNT(*) n FROM builds GROUP BY status').all();
-      const builds = { pending: 0, running: 0, done: 0, failed: 0, total: 0, capacity: config.limits.buildQueueMax };
-      for (const row of bRows) {
-        if (row.status in builds) { builds[row.status] = row.n; builds.total += row.n; }
-      }
-      const fed = db.prepare('SELECT COUNT(*) n, MAX(last_seen_at) last FROM fed_nodes').get();
       res.json({
-        ...base,
-        validations24h: v24,
-        builds,
-        federation: { nodes: fed.n || 0, lastSeen: fed.last || null },
+        ...license.stats(),
+        ...platformMetrics(db, config),
         mode: config.mode,
       });
     } catch (e) { next(e); }

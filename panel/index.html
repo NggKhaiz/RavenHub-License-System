@@ -7,7 +7,6 @@
   <title>FoxForge · Control</title>
   <link rel="icon" href="/panel/assets/favicon-64.png" />
   <link rel="stylesheet" href="/panel/styles.css" />
-  
 </head>
 <body>
   <a class="skip" href="#main-content">Skip to content</a>
@@ -16,7 +15,7 @@
   <div id="login-view">
     <form class="auth-card" id="login-form" autocomplete="on">
       <div class="brand">
-        <img src="/panel/assets/favicon-64.png" alt="FoxForge" />
+        <img src="/panel/assets/favicon-64.png" alt="FoxForge" width="44" height="44" />
         <div><h1>FoxForge</h1><small>license control</small></div>
       </div>
       <label for="username">Username</label>
@@ -38,59 +37,152 @@
   <div id="app-view" class="hidden">
     <header>
       <div class="brand">
-        <img src="/panel/assets/favicon-64.png" alt="" />
+        <img src="/panel/assets/favicon-64.png" alt="" width="34" height="34" />
         <div><h1>FoxForge</h1><small>license control</small></div>
       </div>
+      <nav class="nav" aria-label="Sections">
+        <button type="button" class="navbtn active" data-view="dashboard" aria-current="page">Dashboard</button>
+        <button type="button" class="navbtn" data-view="customers">Customers</button>
+        <button type="button" class="navbtn" data-view="apps">Apps</button>
+        <button type="button" class="navbtn" data-view="keys">Keys</button>
+      </nav>
       <div class="who">
         <span id="who-user"></span>
         <button class="ghost" id="logout-btn" type="button">Sign out</button>
       </div>
     </header>
     <main id="main-content">
-      <div class="grid" id="stats-grid">
-        <div class="stat"><div class="k">Licenses</div><div class="v" id="st-total">–</div></div>
-        <div class="stat"><div class="k">Active</div><div class="v ok" id="st-active">–</div></div>
-        <div class="stat"><div class="k">Apps</div><div class="v" id="st-apps">–</div></div>
-        <div class="stat"><div class="k">Audit chain</div><div class="v" id="st-audit">–</div></div>
-        <div class="stat"><div class="k">Build queue</div><div class="v" id="st-queue">–</div></div>
-        <div class="stat"><div class="k">Federation</div><div class="v ok" id="st-fed">–</div></div>
-        <div class="stat"><div class="k">Validations 24h</div><div class="v" id="st-v24">–</div></div>
-      </div>
 
-      <div class="panel">
-        <h2>Applications <span class="tag" id="apps-tag"></span></h2>
-        <table id="apps-table">
-          <thead><tr><th>Slug</th><th>Name</th><th class="col-hide">Prefix</th><th>Status</th></tr></thead>
-          <tbody></tbody>
-        </table>
-        <div class="empty hidden" id="apps-empty">No apps yet — create one below.</div>
-        <form class="issue" id="app-form">
-          <div><label for="app-name">New app name</label><input id="app-name" placeholder="My Tool" required /></div>
-          <div><label for="app-prefix">Key prefix</label><input id="app-prefix" placeholder="FOX" pattern="[A-Za-z0-9_-]{1,32}" /></div>
-          <button type="submit">Create app</button>
-        </form>
-      </div>
+      <!-- ── CEO DASHBOARD ── -->
+      <section id="view-dashboard" class="view">
+        <div class="grid" id="ceo-grid">
+          <div class="stat"><div class="k">Revenue · 30d</div><div class="v ok" id="ceo-rev30">–</div><div class="sub" id="ceo-rev30n"></div></div>
+          <div class="stat"><div class="k">Revenue · all time</div><div class="v peach" id="ceo-revall">–</div><div class="sub" id="ceo-won-n"></div></div>
+          <div class="stat"><div class="k">Open pipeline</div><div class="v" id="ceo-open">–</div><div class="sub" id="ceo-open-n"></div></div>
+          <div class="stat"><div class="k">Customers</div><div class="v" id="ceo-cust">–</div><div class="sub" id="ceo-cust-split"></div></div>
+          <div class="stat"><div class="k">Licenses</div><div class="v" id="ceo-lic">–</div><div class="sub" id="ceo-lic-sub"></div></div>
+          <div class="stat"><div class="k">Validations 24h</div><div class="v ok" id="ceo-v24">–</div><div class="sub" id="ceo-v24-sub"></div></div>
+          <div class="stat"><div class="k">Audit chain</div><div class="v" id="ceo-audit">–</div><div class="sub">HMAC-keyed, tamper-evident</div></div>
+          <div class="stat"><div class="k">Platform</div><div class="v" id="ceo-health">–</div><div class="sub" id="ceo-health-sub"></div></div>
+        </div>
 
-      <div class="panel">
-        <h2>Issued keys <span class="tag" id="keys-tag"></span></h2>
-        <table id="keys-table">
-          <thead><tr><th>Key</th><th>App</th><th class="col-hide">Expires</th><th>Status</th></tr></thead>
-          <tbody></tbody>
-        </table>
-        <div class="empty hidden" id="keys-empty">No keys issued yet — issue one below.</div>
-        <form class="issue" id="key-form">
-          <div><label for="key-app">App slug</label><input id="key-app" placeholder="demo" required /></div>
-          <div><label for="key-expiry">Expiry</label>
-            <select id="key-expiry">
-              <option>hourly</option><option>daily</option><option>weekly</option>
-              <option selected>monthly</option><option>lifetime</option>
-            </select>
+        <div class="panel">
+          <h2>Build queue <span class="tag" id="ceo-queue-tag"></span></h2>
+          <table>
+            <thead><tr><th>Pending</th><th>Running</th><th>Done</th><th>Failed</th></tr></thead>
+            <tbody><tr id="ceo-queue-row"><td>–</td><td>–</td><td>–</td><td>–</td></tr></tbody>
+          </table>
+        </div>
+
+        <div class="panel">
+          <h2>Federation <span class="tag" id="ceo-fed-tag"></span></h2>
+          <div class="empty" id="ceo-fed">–</div>
+        </div>
+      </section>
+
+      <!-- ── CUSTOMERS (CRM) ── -->
+      <section id="view-customers" class="view hidden">
+        <div class="panel" id="cust-detail" hidden>
+          <h2><span id="cd-name">Customer</span> <span class="tag" id="cd-sub"></span></h2>
+          <div class="cd-body">
+            <div class="cd-col">
+              <label for="cd-status">Status</label>
+              <select id="cd-status">
+                <option>lead</option><option>active</option><option>churned</option>
+              </select>
+              <label for="cd-notes">Notes</label>
+              <textarea id="cd-notes" rows="3" maxlength="2000" placeholder="Context, follow-ups, contract details…"></textarea>
+              <div class="row-actions">
+                <button type="button" id="cd-save">Save changes</button>
+                <button type="button" class="ghost" id="cd-delete">Delete customer</button>
+              </div>
+              <p class="hint" id="cd-delete-hint" hidden>Press again to confirm: licenses are kept, only the link clears.</p>
+            </div>
+            <div class="cd-col">
+              <h3>Deals</h3>
+              <ul class="deal-list" id="cd-deals"></ul>
+              <form class="mini" id="deal-form">
+                <div class="mini-row">
+                  <input id="deal-title" placeholder="Deal title" required maxlength="160" aria-label="Deal title" />
+                  <input id="deal-amount" type="number" min="0" max="100000000000" step="1" placeholder="USD" required aria-label="Amount in USD" />
+                  <button type="submit">Add deal</button>
+                </div>
+              </form>
+              <h3>Licenses</h3>
+              <ul class="lic-list" id="cd-licenses"></ul>
+            </div>
           </div>
-          <div><label for="key-devices">Devices</label><input id="key-devices" type="number" min="1" max="64" value="1" /></div>
-          <div><label for="key-count">Count</label><input id="key-count" type="number" min="1" max="50" value="1" /></div>
-          <button type="submit">Issue key</button>
-        </form>
-      </div>
+        </div>
+
+        <div class="panel">
+          <h2>Customers <span class="tag" id="cust-tag"></span></h2>
+          <table id="cust-table">
+            <thead><tr>
+              <th>Name</th><th class="col-hide">Email</th><th>Status</th>
+              <th>Licenses</th><th class="col-hide">Open deals</th><th></th>
+            </tr></thead>
+            <tbody></tbody>
+          </table>
+          <div class="empty hidden" id="cust-empty">No customers yet. Add your first below.</div>
+          <form class="issue" id="cust-form">
+            <div><label for="cust-name">Name</label><input id="cust-name" placeholder="Acme Studios" required maxlength="120" /></div>
+            <div><label for="cust-email">Email</label><input id="cust-email" type="email" placeholder="ceo@acme.dev" maxlength="200" /></div>
+            <div><label for="cust-company">Company</label><input id="cust-company" maxlength="200" placeholder="Optional" /></div>
+            <div><label for="cust-status">Status</label>
+              <select id="cust-status"><option>lead</option><option>active</option><option>churned</option></select>
+            </div>
+            <button type="submit">Add customer</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- ── APPS ── -->
+      <section id="view-apps" class="view hidden">
+        <div class="panel">
+          <h2>Applications <span class="tag" id="apps-tag"></span></h2>
+          <table id="apps-table">
+            <thead><tr><th>Slug</th><th>Name</th><th class="col-hide">Prefix</th><th>Status</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <div class="empty hidden" id="apps-empty">No apps yet. Create one below.</div>
+          <form class="issue" id="app-form">
+            <div><label for="app-name">New app name</label><input id="app-name" placeholder="My Tool" required /></div>
+            <div><label for="app-prefix">Key prefix</label><input id="app-prefix" placeholder="FOX" pattern="[A-Za-z0-9_-]{1,32}" /></div>
+            <button type="submit">Create app</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- ── KEYS ── -->
+      <section id="view-keys" class="view hidden">
+        <div class="panel">
+          <h2>Issued keys <span class="tag" id="keys-tag"></span></h2>
+          <table id="keys-table">
+            <thead><tr>
+              <th>Key</th><th class="col-hide">App</th><th>Customer</th>
+              <th class="col-hide">Expires</th><th>Status</th>
+            </tr></thead>
+            <tbody></tbody>
+          </table>
+          <div class="empty hidden" id="keys-empty">No keys issued yet. Issue one below.</div>
+          <form class="issue" id="key-form">
+            <div><label for="key-app">App slug</label><input id="key-app" placeholder="demo" required /></div>
+            <div><label for="key-customer">Customer</label>
+              <select id="key-customer"><option value="">None</option></select>
+            </div>
+            <div><label for="key-expiry">Expiry</label>
+              <select id="key-expiry">
+                <option>hourly</option><option>daily</option><option>weekly</option>
+                <option selected>monthly</option><option>lifetime</option>
+              </select>
+            </div>
+            <div><label for="key-devices">Devices</label><input id="key-devices" type="number" min="1" max="64" value="1" /></div>
+            <div><label for="key-count">Count</label><input id="key-count" type="number" min="1" max="50" value="1" /></div>
+            <button type="submit">Issue key</button>
+          </form>
+        </div>
+      </section>
+
     </main>
   </div>
 
