@@ -5,6 +5,27 @@ const $ = (id) => document.getElementById(id);
 const API = '/api';
 let token = null;
 
+// Server errors are uniform { error: 'CODE' } (no message leak — security
+// design). Map the codes users can actually hit to copy that names the
+// problem and the recovery (craft-floor: errors name problem + recovery).
+const ERROR_COPY = {
+  UNAUTHORIZED: 'Session expired — sign in again.',
+  RATE_LIMITED: 'Too many requests — wait a moment and retry.',
+  QUEUE_FULL: 'Build queue is full — try again shortly.',
+  SETUP_LOCKED: 'Setup already completed.',
+  ORIGIN_REJECTED: 'Request blocked (origin mismatch).',
+  NOT_FOUND: 'Not found.',
+  INVALID_FORMAT: 'That input is not valid.',
+  INTERNAL: 'Server error — try again.',
+};
+
+function friendlyError(err) {
+  const code = err?.code || err?.message;
+  if (ERROR_COPY[code]) return ERROR_COPY[code];
+  if (typeof code === 'string' && code.startsWith('HTTP_')) return 'Request failed — try again.';
+  return err?.message || 'Request failed — try again.';
+}
+
 function toast(msg, isErr = false) {
   const t = $('toast');
   t.textContent = msg;
@@ -12,6 +33,18 @@ function toast(msg, isErr = false) {
   t.classList.add('show');
   clearTimeout(t._h);
   t._h = setTimeout(() => t.classList.remove('show'), 3200);
+}
+
+// All interactive components ship a loading state (operate: default, hover,
+// focus, active, disabled, loading, error) — also blocks double-submit.
+async function withBusy(btn, run) {
+  if (btn.disabled) return;
+  btn.disabled = true;
+  try {
+    return await run();
+  } finally {
+    btn.disabled = false;
+  }
 }
 
 async function api(method, path, body, retry = true) {
@@ -27,14 +60,14 @@ async function api(method, path, body, retry = true) {
       token = (await r.json()).token;
       return api(method, path, body, false);
     }
-    showLogin();
-    throw new Error('UNAUTHORIZED');
+    showLogin(false);
+    throw Object.assign(new Error('UNAUTHORIZED'), { code: 'UNAUTHORIZED' });
   }
   let data = null;
   try { data = await res.json(); } catch { /* empty */ }
   if (!res.ok) {
     const err = new Error(data?.error || `HTTP_${res.status}`);
-    err.code = data?.error;
+    err.code = data?.error || `HTTP_${res.status}`;
     throw err;
   }
   return data;
@@ -54,45 +87,49 @@ function showApp(user) {
 }
 
 // ── login ───────────────────────────────────────────────────────
-$('login-form').addEventListener('submit', async (e) => {
+$('login-form').addEventListener('submit', (e) => {
   e.preventDefault();
-  $('login-err').textContent = '';
-  const body = {
-    username: $('username').value.trim(),
-    password: $('password').value,
-  };
-  if ($('totp').value) body.totp = $('totp').value.trim();
-  try {
-    const data = await api('POST', '/auth/login', body);
-    token = data.token;
-    showApp(data.username);
-    await refreshAll();
-  } catch (err) {
-    if (err.code === 'TOTP_REQUIRED') {
-      $('totp-wrap').classList.remove('hidden');
-      $('login-err').textContent = 'Enter your 2FA code.';
-    } else if (err.code === 'UNAUTHORIZED') {
-      $('login-err').textContent = 'Invalid credentials.';
-    } else {
-      $('login-err').textContent = err.message || 'Login failed.';
-    }
-  }
-});
-
-$('setup-btn').addEventListener('click', async () => {
-  $('login-err').textContent = '';
-  try {
-    const data = await api('POST', '/auth/bootstrap', {
+  withBusy($('login-btn'), async () => {
+    $('login-err').textContent = '';
+    const body = {
       username: $('username').value.trim(),
       password: $('password').value,
-    });
-    token = data.token;
-    showApp(data.username);
-    await refreshAll();
-    toast('Admin account created. Welcome to FoxForge.');
-  } catch (err) {
-    $('login-err').textContent = err.code === 'SETUP_LOCKED' ? 'Setup already completed.' : (err.message || 'Setup failed.');
-  }
+    };
+    if ($('totp').value) body.totp = $('totp').value.trim();
+    try {
+      const data = await api('POST', '/auth/login', body);
+      token = data.token;
+      showApp(data.username);
+      await refreshAll();
+    } catch (err) {
+      if (err.code === 'TOTP_REQUIRED') {
+        $('totp-wrap').classList.remove('hidden');
+        $('login-err').textContent = 'Enter your 2FA code.';
+      } else if (err.code === 'UNAUTHORIZED') {
+        $('login-err').textContent = 'Invalid credentials.';
+      } else {
+        $('login-err').textContent = friendlyError(err);
+      }
+    }
+  });
+});
+
+$('setup-btn').addEventListener('click', () => {
+  withBusy($('setup-btn'), async () => {
+    $('login-err').textContent = '';
+    try {
+      const data = await api('POST', '/auth/bootstrap', {
+        username: $('username').value.trim(),
+        password: $('password').value,
+      });
+      token = data.token;
+      showApp(data.username);
+      await refreshAll();
+      toast('Admin account created. Welcome to FoxForge.');
+    } catch (err) {
+      $('login-err').textContent = friendlyError(err);
+    }
+  });
 });
 
 $('logout-btn').addEventListener('click', async () => {
@@ -118,7 +155,8 @@ async function refreshAll() {
     $('st-active').textContent = stats.active;
     $('st-apps').textContent = stats.apps;
     $('st-audit').textContent = audit.ok ? '✓' : '✗';
-    $('st-audit').style.color = audit.ok ? 'var(--peach)' : 'var(--red)';
+    $('st-audit').classList.toggle('ok', audit.ok);
+    $('st-audit').classList.toggle('bad', !audit.ok);
     if (stats.builds) $('st-queue').textContent = `${stats.builds.pending + stats.builds.running} / ${stats.builds.capacity}`;
     if (stats.federation) $('st-fed').textContent = String(stats.federation.nodes ?? 0);
     $('st-v24').textContent = stats.validations24h ?? 0;
@@ -144,7 +182,7 @@ async function refreshAll() {
         <td>${fmtDate(k.expires_at)}</td>
         <td><span class="pill ${cls}">${label}</span>
           <span class="row-actions">
-            <button class="ghost" data-act="reset" data-id="${k.id}">reset hwid</button>
+            <button class="ghost" data-act="reset" data-id="${k.id}">Reset HWID</button>
           </span>
         </td>
       </tr>`;
@@ -153,7 +191,7 @@ async function refreshAll() {
     $('keys-empty').classList.toggle('hidden', keys.keys.length > 0);
     $('keys-tag').textContent = `${keys.keys.length} shown`;
   } catch (err) {
-    if (err.message !== 'UNAUTHORIZED') console.error(err);
+    if (err.code !== 'UNAUTHORIZED') console.error(err);
   }
 }
 
@@ -164,42 +202,59 @@ function esc(s) {
 }
 
 // ── actions ─────────────────────────────────────────────────────
-$('app-form').addEventListener('submit', async (e) => {
+$('app-form').addEventListener('submit', (e) => {
   e.preventDefault();
-  try {
-    const slug = await api('POST', '/apps', {
-      name: $('app-name').value.trim(),
-      prefix: $('app-prefix').value.trim() || 'FOX',
-    });
-    toast(`App “${slug.slug}” created.`);
-    $('app-name').value = '';
-    await refreshAll();
-  } catch (err) { toast(err.message || 'Failed', true); }
+  const btn = e.target.querySelector('button[type="submit"]');
+  withBusy(btn, async () => {
+    try {
+      const slug = await api('POST', '/apps', {
+        name: $('app-name').value.trim(),
+        prefix: $('app-prefix').value.trim() || 'FOX',
+      });
+      toast(`App “${slug.slug}” created.`);
+      $('app-name').value = '';
+      await refreshAll();
+    } catch (err) {
+      console.error(err);
+      toast(friendlyError(err), true);
+    }
+  });
 });
 
-$('key-form').addEventListener('submit', async (e) => {
+$('key-form').addEventListener('submit', (e) => {
   e.preventDefault();
-  try {
-    const out = await api('POST', '/keys/generate', {
-      slug: $('key-app').value.trim(),
-      expiry: $('key-expiry').value,
-      maxDevices: Number($('key-devices').value) || 1,
-      count: Number($('key-count').value) || 1,
-    });
-    const first = out.created?.[0]?.key;
-    toast(`Issued ${out.created.length} key${out.created.length > 1 ? 's' : ''}${first ? ` — ${first}` : ''}`);
-    await refreshAll();
-  } catch (err) { toast(err.message || 'Failed', true); }
+  const btn = e.target.querySelector('button[type="submit"]');
+  withBusy(btn, async () => {
+    try {
+      const out = await api('POST', '/keys/generate', {
+        slug: $('key-app').value.trim(),
+        expiry: $('key-expiry').value,
+        maxDevices: Number($('key-devices').value) || 1,
+        count: Number($('key-count').value) || 1,
+      });
+      const first = out.created?.[0]?.key;
+      toast(`Issued ${out.created.length} key${out.created.length > 1 ? 's' : ''}${first ? ` — ${first}` : ''}`);
+      await refreshAll();
+    } catch (err) {
+      console.error(err);
+      toast(friendlyError(err), true);
+    }
+  });
 });
 
 document.addEventListener('click', async (e) => {
   const btn = e.target.closest('button[data-act="reset"]');
   if (!btn) return;
-  try {
-    await api('POST', `/keys/${btn.dataset.id}/reset-hwid`, {});
-    toast('HWID slots cleared.');
-    await refreshAll();
-  } catch (err) { toast(err.message || 'Failed', true); }
+  withBusy(btn, async () => {
+    try {
+      await api('POST', `/keys/${btn.dataset.id}/reset-hwid`, {});
+      toast('HWID slots cleared.');
+      await refreshAll();
+    } catch (err) {
+      console.error(err);
+      toast(friendlyError(err), true);
+    }
+  });
 });
 
 // ── boot ────────────────────────────────────────────────────────
@@ -215,11 +270,9 @@ document.addEventListener('click', async (e) => {
       return;
     }
   } catch { /* fall through */ }
-  // check if setup possible (no admins yet → bootstrap button shown)
-  showLogin(null);
-  // try a harmless probe: bootstrap returns 403 SETUP_LOCKED when done;
-  // we only surface the button when a bootstrap attempt would succeed —
-  // simplest: show hint only after a failed login mentions setup? Keep: show button.
+  // The setup button is always offered: the server answers SETUP_LOCKED
+  // (surfaced as copy) when an admin already exists, so showing it costs
+  // nothing and makes first-run discoverable without a probe endpoint.
   showLogin(true);
 })();
 

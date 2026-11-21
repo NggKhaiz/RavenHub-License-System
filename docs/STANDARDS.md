@@ -1,0 +1,65 @@
+# FOXFORGE — Skill Standards (bộ quy tắc làm việc)
+
+> 4 bộ skill đã cài vào `~/.claude/skills/` (nguồn: `.skills/` trong repo, gitignore).
+> Tài liệu này sắp xếp **skill nào govern việc gì** và thứ tự áp dụng.
+> Thứ bậc: **yêu cầu người dùng > skill > mặc định** (using-superpowers, mục User Instructions).
+
+## 0. Vị trí & trạng thái cài đặt
+
+| Bộ | Nguồn | Cài tại | Trạng thái dùng được |
+|---|---|---|---|
+| **taste-skill** (design-taste-frontend) | `.skills/taste-skill` | `~/.claude/skills/design-taste-frontend` (symlink) | ✅ copy-lint/gate logic chạy được · ❌ checker browser (consistency/shoot/perf/gate) **cần Chrome — sandbox không có Chrome** → `GATE: ERROR`, phải báo |
+| **impeccable** | `.skills/impeccable` | `~/.claude/skills/impeccable` (bundle build sẵn từ repo — `npx impeccable install` bị chặn mạng `impeccable.style`) | ✅ SKILL.md + reference + `impeccable detect` offline · ❌ `impeccable shot`/live browser cần Chrome |
+| **superpowers** | `.skills/superpowers` | `~/.claude/skills/<15 skills>` (symlink — official install là plugin marketplace, cần UI Claude Code) | ✅ toàn bộ SKILL.md · ❌ hooks Stop-gate của taste + plugin commands không tự chạy trong Arena → agent tự đọc & tự áp |
+| **ECC** | `.skills/ecc` | `./install.sh --target claude --profile full --enable-hooks` → `~/.claude/skills/` (328 skills) + `~/.claude/rules/ecc` | ✅ skills/rules đọc được · ❌ hooks ECC là cơ chế host Claude Code — không fire trong Arena |
+
+**Nguyên tắc làm việc với skill trong Arena:** không có auto-loader → agent
+**đọc SKILL.md trực tiếp** và công bố "Using [skill] to [purpose]" trước khi áp.
+
+## 1. Quy trình (superpowers — process skills trước)
+
+| Việc | Skill | Quy tắc mang về |
+|---|---|---|
+| Bắt đầu việc mới | `using-superpowers` | Check skill TRƯỚC mọi hành động/câu hỏi; announce; checklist → todo |
+| Thiết kế tính năng mới | `brainstorming` → `writing-plans` → `executing-plans` | Không code khi chưa có plan khi việc lớn |
+| **Code/fix bất cứ thứ gì** | `test-driven-development` | **RED → verify fail → GREEN → verify pass → REFACTOR**; chạy **toàn bộ suite** trước khi claim done; fail phải nêu tên |
+| Claim hoàn thành | `verification-before-completion` | **Evidence before claims**: chạy lệnh mới nhất, đọc output, rồi mới nói "pass/done" |
+| Bug | `systematic-debugging` | Root-cause trước fix; regression test (red-green) |
+| Review/merge | `requesting-code-review` / `receiving-code-review` | |
+
+## 2. Code (ECC)
+
+- **`coding-standards`** (floor): naming verb-noun/descriptive · immutability (spread, không mutate) · KISS/DRY/YAGNI · error handling có hành vi · early-return chống nesting sâu · magic number → constant · comment giải thích WHY · test AAA + tên mô tả behavior.
+- **`security-review` / SECURITY.md**: repo là sản phẩm bảo mật → mọi thay đổi auth/crypto/key/validate phải qua SECURITY.md §1 threat model + §2 hardening trước khi merge. Dependency mới phải justify trong SECURITY.md §6.
+- `backend-patterns`, `api-design`, `error-handling`, `git-workflow`… (ECC) cho việc cụ thể.
+
+## 3. Design (impeccable + taste)
+
+| Surface | Skill | Áp dụng |
+|---|---|---|
+| **Panel admin (Operate mode)** | **impeccable**: `reference/craft-floor.md` (đọc NGAY TRƯỚC mỗi lần sửa UI) + `reference/operate.md` | States đủ (hover/focus-visible/active/disabled/loading/error/empty) · contrast ≥4.5:1 · accent chỉ cho action/selection/state · one component vocabulary · motion 150–250ms chỉ convey state · themed browser surfaces (selection/caret/scrollbar/focus) · **no kicker/eyebrow** · no gradient text · no side-tab · empty state teaches · labels `for=` · errors name problem+recovery |
+| Landing/marketing bất kỳ | **taste (design-taste-frontend)** house rules1–9 + checklist §5 | one section/screen · equal edges · hover micro-motion · no caption dưới ảnh · real icons · 60–80 words/screen (tech) · **never violet** — ⚠️ override bởi brand brief người dùng (Catppuccin mauve) → brief wins (impeccable) |
+| Detector | `npx impeccable detect panel/` · `node ~/.claude/skills/design-taste-frontend/scripts/copy-lint.mjs <html> --kind software` | chạy sau mỗi lần sửa UI, trước khi claim xong |
+
+**Waiver:** findings nào va brand brief (mauve #cba6f7) → giữ brief, ghi lý do
+tại đây; KHÔNG sửa file kit để lách check (taste §6 Never).
+
+## 4. Thứ tự check trước khi commit (mọi thay đổi)
+
+```bash
+node --check panel/app.js                 # syntax
+npx -y impeccable detect panel/           # 0 anti-patterns
+node ~/.claude/skills/design-taste-frontend/scripts/copy-lint.mjs panel/index.html --kind software
+npm test                                  # 154 tests — 0 fail bắt buộc
+npm run test:load                         # budget §2.3 (khi đổi server/runtime)
+```
+
+## 5. Đã áp dụng (log tuân thủ)
+
+- **2026-11-21** — panel audit + fix theo impeccable craft-floor/operate:
+  contrast `--overlay1` 4.2→≥4.5 · focus-visible/active/disabled states ·
+  `::selection`/caret/scrollbar themed · select styled · label `for=` ·
+  skip link · toast `role=status` · busy-disable chống double-submit ·
+  `friendlyError()` cho uniform server codes · xóa dead boot code ·
+  metric mauve→neutral (anti AI-tell, brand giữ ở focus/selection) ·
+  tap-target ≥30px cho row actions · "Reset HWID" title case.
