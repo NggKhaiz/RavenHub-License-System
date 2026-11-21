@@ -1,42 +1,108 @@
-# RavenHub License System — v1.0 (Rebuild)
+# FOXFORGE — Multi-Language License & Source-Protection System
 
-> **Nền tảng bảo mật mã nguồn & hệ thống licence đa ngôn ngữ** — Node.js · Lua · LuaU · Go · Rust
+> **Rèn giáp cho code của bạn** — obfuscate + nhúng key system + tự vận hành trên
+> hạ tầng **0đ**. Protocol **FF1** · CLI `foxforge` · Runtime Bun primary, Node ≥20 floor.
+>
 > Nguyên tắc: **Bảo mật tối đa → Không bao giờ quá tải → 0đ hạ tầng → Tiện lợi**
 
 ## Đây là gì?
 
-Dịch vụ **một người vận hành**: developer trả tiền để:
-1. **Obfuscate/đóng gói** code (local CLI mặc định, server build tuỳ chọn)
-2. **Nhúng key system** vào output — ô nhập key chuẩn, tự check HWID, hạn dùng, tự phá huỷ khi sai
-3. Chạy trên hạ tầng **miễn phí vĩnh viễn** (Render free / Docker free)
+Dịch vụ **một người vận hành** (self-host, free forever): developer trả tiền để:
 
-📖 **Kế hoạch & kiến trúc chi tiết:** [`docs/REBUILD-PLAN.md`](docs/REBUILD-PLAN.md)
+1. **Obfuscate/đóng gói** code — local CLI mặc định, server build tuỳ chọn
+2. **Nhúng key system FF1** vào output: ô nhập key chuẩn, check HWID, hạn dùng,
+   fail-closed khi sai (client **không bao giờ** tự "mở" khi mất mạng — gate
+   offline/online theo profile)
+3. Chạy trên **Render free / Docker free** vĩnh viễn
 
-## Trạng thái
+📄 Kế hoạch & bằng chứng benchmark: [`docs/REBUILD-PLAN.md`](docs/REBUILD-PLAN.md)
+🔐 Threat model + 12 lớp hardening: [`SECURITY.md`](SECURITY.md)
+
+## Trạng thái — P0 → P7 hoàn tất
 
 | Phase | Nội dung | Trạng thái |
 |---|---|---|
-| P0 | Dọn repo, plan, khung mới | ✅ |
-| P1 | Core crypto (ECDH/ECDSA/HKDF/envelope) + test | ⏳ |
-| P2 | Server central + panel admin + pen-test | ⏳ |
-| P3 | SDK Node + CLI + engine Node | ⏳ |
-| P4 | Engine Lua/LuaU + SDK Lua | ⏳ |
-| P5 | Engine Go (garble) + Rust | ⏳ |
-| P6 | Federation node + build queue | ⏳ |
-| P7 | Load test + docs + deploy | ⏳ |
+| P0 | Dọn repo (xoá v1 rác), plan v2, khung mới | ✅ |
+| P1 | Core crypto FF1 (ECDH P-256 · ECDSA · HKDF · envelope) + test | ✅ |
+| P2 | Server central + panel admin + pen-test | ✅ |
+| P3 | SDK Node + CLI + engine Node (esbuild+obf+bytenode) | ✅ |
+| P4 | Engine Lua/LuaU (anti-devmirt) + SDK Lua (FFC2) + hardening 12 lớp | ✅ |
+| P5 | Engine Go (garble) + Rust (CFG/obf) — fail-closed thiếu toolchain | ✅ |
+| P6 | Federation node sync theo lô + build queue 429 + panel stats | ✅ |
+| P7 | Load test (budget §2.3) · persistent build worker · Docker/Render · docs | ✅ |
 
-Code v13–v15 cũ nằm trong [`legacy/`](legacy/) (tham khảo, sẽ xoá ở Phase cuối; lịch sử git giữ đầy đủ).
+Bench (§2.1): handshake full **256µs trên Bun** (budget ≤300µs) · Zig accelerator
+**không ship** (thua ECDSA/ECDH — chỉ bench thắng mới viết, crypto không thắng).
+Load test thật: **API p95 ≤5ms · RSS ≤105–116MB · build không bao giờ block validate**.
 
-## Chạy thử (sau P2)
+## Hỗ trợ ngôn ngữ
+
+| Ngôn ngữ | Engine protect | SDK runtime | Server build | Ghi chú |
+|---|---|---|---|---|
+| **Lua / LuaU** | ✅ anti-devirt (checksum env, watermark, limbo, VM gate) | ✅ FFC2 Encrypt-then-MAC + lockout | ✅ | hot-path chính |
+| **Node.js / JS** | ✅ esbuild + obfuscator + bytenode (`.jsc`) | ✅ AEAD cache HWID-bound | ✅ | |
+| **Go** | ✅ garble (shell toolchain khách) | ✅ gate init/pre-main | ✅ (cần `go` trên máy build) | thiếu toolchain → không emit binary |
+| **Rust** | ✅ CFG obfuscation (cargo) | ✅ gate | ✅ (cần `cargo`) | fail-closed `os.Exit(3)` |
+
+## Quickstart
 
 ```bash
 npm install
-npm start          # → http://localhost:5000
-npm test           # unit + integration
-npm run test:pen   # penetration suite
+npm start                 # → http://localhost:5000/panel  (bootstrap admin lần đầu)
+npm test                  # unit + integration (140 tests)
+npm run test:load         # budget gate §2.3 — p95/RSS/anti-stall
+npm run bench             # handshake/crypto bench (node + bun nếu có)
 ```
+
+CLI build local (mặc định — không đụng server):
+
+```bash
+npm run protect -- --help
+# foxforge protect <file> --lang lua|js|go|rust --key <LICENSE_KEY> --out dist/
+```
+
+Server build (tuỳ chọn, queue có bound 429):
+
+```bash
+POST /api/builds { "slug": "myapp", "lang": "js", "source": "..." }
+GET  /api/builds/:id      # pending → running → done (artifact qua JWT ACL)
+```
+
+## Triển khai (0đ)
+
+**Docker** (khuyến nghị):
+
+```bash
+docker compose up -d          # build local, volume foxforge-data → /app/data
+# hoặc
+docker build -t foxforge . && docker run -p 5000:5000 -v ff-data:/app/data foxforge
+```
+
+**Render free**: [`render.yaml`](render.yaml) — `healthCheckPath: /api/health`,
+secrets **tự sinh + seal** vào `data/secrets.json` (gắn Render Disk `/app/data`
+để persist; thiếu disk = ephemeral → secrets mới mỗi deploy).
+
+> ⚠️ SQLite = 1 writer. Một instance mỗi volume.
+
+## Kiến trúc 1 dòng
+
+- **MODE=central**: web app gốc — panel, key/audit, nhận build, serve validate.
+- **MODE=node**: server riêng của khách (self-host) — **sync theo lô** từ central
+  (HMAC pull ±300s, 429 → dừng ngay) rồi validate local → central **không bao giờ
+  bị hammer**.
+- **Build worker**: engine chạy trong worker thread persistent (warm engines),
+  idle-TTL trả RAM → queue build không bao giờ block API.
 
 ## Bảo mật
 
-- Bí mật **không bao giờ** nằm trong git (`.gitignore` toàn bộ `data/`, `.env`)
-- ⚠️ Private key cũ đã lọt lịch sử git → deployment production phải để server **sinh khoá mới** (mặc định khi xoá `data/`)
+- **Đọc [`SECURITY.md`](SECURITY.md)** — threat model T1–T10 + 12 lớp hardening + checklist deploy.
+- Bí mật **không bao giờ** nằm trong git (`data/` + `.env` ignore); secrets seal AES-256-GCM.
+- ⚠️ Private key v1 từng lọt lịch sử git cũ → production: để server sinh identity mới (mặc định khi `data/` trống).
+
+## Repo
+
+- `server/` — central/node service (Express, SQLite WAL, FF1 routes)
+- `packages/core|engines|sdk-node|sdk-lua|cli` — crypto, 4 engine, SDK, CLI
+- `panel/` — web admin (Catppuccin Mocha)
+- `test/` — unit · integration · **load (budget)** · **bench** · pen
+- `docs/REBUILD-PLAN.md` — kế hoạch v2 (P0–P7, evidence-based)

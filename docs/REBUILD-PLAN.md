@@ -165,7 +165,7 @@ $ foxforge protect ./src/main.lua --lang luau --profile max
 | **P4** ✅ | engine luau/lua (parser tự viết + VM per-build + lazy-gated consts + anti-devirt §3) · sdk-lua · verification harness · CLI `--lang lua` | **110/110 test** · protect max corpus 4/4 · chống deobf §3 (envelope/watermark/limbo/license-gate-VM/per-build seed/no string-array/no linear dispatch) |
 | **P5** ✅ | engine go (init-gate, garble khi extreme) · engine rust (std-only gate, zero deps) · CLI wiring `.go`/`.rs` | scaffold + fail-closed `TOOLCHAIN_MISSING` test (build thật SKIP khi thiếu toolchain — CI có toolchain sẽ chạy) |
 | **P6** ✅ | Federation node (HMAC batch pull + MODE=node sync) · build queue (bounded + pause/drain) · **web panel stats** (queue/fed/v24) | **p6 8/8**: sync + local validate · **queue 429 QUEUE_FULL** · per-node fed 429 · stats API |
-| **P7** | Zig accelerator (chỉ chỗ bench thắng) · load test · Docker/Render · docs | bench + budget §2.4 đạt |
+| **P7** ✅ | Load test budget §2.3 · persistent build worker (engine tách event loop, idle-TTL RSS) · **Zig: kết luận KHÔNG ship** (crypto thua Bun — §2.1, chỉ viết chỗ bench thắng) · Docker/Render · SECURITY.md + README · xoá `legacy/` | **load 5/5: p95 ≤5ms · RSS 105–116≤120 · build không block validate** · suite 140/139/0 · Docker HEALTHCHECK+non-root · render.yaml healthCheckPath |
 
 ---
 

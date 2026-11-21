@@ -1,0 +1,26 @@
+# FOXFORGE on Render free tier (0đ — plan constraint).
+# Free web services have EPHEMERAL disk: attach a Render Disk (path /app/data)
+# for SQLite persistence, or run MODE=stateless (keys rotate — dev only).
+services:
+  - type: web
+    name: foxforge
+    runtime: node
+    plan: free
+    buildCommand: npm install --omit=dev --no-audit --no-fund
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      # secrets (jwtSecret/sessionPepper/identity) AUTO-GENERATE + seal into
+      # data/secrets.json on first boot — attach a Render Disk at /app/data and
+      # they persist; no env needed (0đ, zero manual key handling)
+      # budgets (§2.3) — defaults are already safe on 512MB free plan
+      - key: RATE_LIMIT_GLOBAL
+        value: "300"
+      - key: BUILD_QUEUE_MAX
+        value: "10"
+      - key: PUBLIC_BASE
+        value: https://foxforge.onrender.com
