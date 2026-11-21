@@ -126,6 +126,35 @@ CREATE TABLE IF NOT EXISTS settings (
   k TEXT PRIMARY KEY,
   v TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS fed_nodes (
+  id           TEXT PRIMARY KEY,
+  app_id       INTEGER NOT NULL REFERENCES apps(id) ON DELETE CASCADE,
+  name         TEXT NOT NULL DEFAULT '',
+  secret       TEXT NOT NULL,
+  created_at   INTEGER NOT NULL,
+  last_seen_at INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS builds (
+  id          TEXT PRIMARY KEY,
+  slug        TEXT NOT NULL,
+  lang        TEXT NOT NULL,
+  status      TEXT NOT NULL DEFAULT 'pending',
+  error       TEXT NOT NULL DEFAULT '',
+  artifact    TEXT NOT NULL DEFAULT '',
+  src_path    TEXT NOT NULL DEFAULT '',
+  created_at  INTEGER NOT NULL,
+  started_at  INTEGER,
+  finished_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_builds_status ON builds(status, created_at);
+
+CREATE TABLE IF NOT EXISTS fed_state (
+  slug       TEXT PRIMARY KEY,
+  cursor     INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL
+);
 `;
 
 export function migrate(db) {

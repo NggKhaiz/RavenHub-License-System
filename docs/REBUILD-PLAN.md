@@ -164,7 +164,7 @@ $ foxforge protect ./src/main.lua --lang luau --profile max
 | **P3** ✅ | `foxforge` CLI + TUI · sdk-node · engine node (SEA, profile lite/extreme) | **85/85 test**, E2E CLI protect→validate, commit `bd31096` |
 | **P4** ✅ | engine luau/lua (parser tự viết + VM per-build + lazy-gated consts + anti-devirt §3) · sdk-lua · verification harness · CLI `--lang lua` | **110/110 test** · protect max corpus 4/4 · chống deobf §3 (envelope/watermark/limbo/license-gate-VM/per-build seed/no string-array/no linear dispatch) |
 | **P5** ✅ | engine go (init-gate, garble khi extreme) · engine rust (std-only gate, zero deps) · CLI wiring `.go`/`.rs` | scaffold + fail-closed `TOOLCHAIN_MISSING` test (build thật SKIP khi thiếu toolchain — CI có toolchain sẽ chạy) |
-| **P6** | Federation node · build queue · **web panel stats** | node sync + queue 429 khi đầy |
+| **P6** ✅ | Federation node (HMAC batch pull + MODE=node sync) · build queue (bounded + pause/drain) · **web panel stats** (queue/fed/v24) | **p6 8/8**: sync + local validate · **queue 429 QUEUE_FULL** · per-node fed 429 · stats API |
 | **P7** | Zig accelerator (chỉ chỗ bench thắng) · load test · Docker/Render · docs | bench + budget §2.4 đạt |
 
 ---
@@ -184,6 +184,9 @@ $ foxforge protect ./src/main.lua --lang luau --profile max
 | **SDK-lua cache** | **FFC2 Encrypt-then-MAC** (XOR-keystream + HMAC tag verify trước) · wipe khi tag fail · **lockout** 3 tag-fail/60s → `LOCKED` · offline-grant không xóa counter | p4 ×3 |
 | **Server auth** | scrypt N=16384 + per-password salt + pepper · TOTP · JWT · refresh HttpOnly SameSite=Strict · uniform error (không stack leak) | p2 |
 | **Lua engine anti-deobf** | checksum envelope + watermark + limbo decoy · license-gate trong VM · lazy consts · per-build seed · cấm string-array/dispatcher tuyến tính | p4 ×27 |
+| **Federation** | central: HMAC pull (`FF1|fed|…`, ±300s replay window, per-node budget →429+Retry-After, batch ≤100, slug-binding) · node: cursor sync lô, 429 → dừng ngay (không bao giờ hammer central), upsert app+licenses, validate local | p6 ×5 |
+| **Build queue** | bounded `BUILD_QUEUE_MAX` → **429 QUEUE_FULL** · pause/drain · crash-recovery · artifact ACL (JWT, không leak path) · langs lua/js/go/rust | p6 ×2 |
+| **Panel stats** | `/api/stats`: validations24h · builds queue · federation nodes/lastSeen · cards Queue/Fed/V24 | p6 ×2 |
 | **Go/Rust gates** | init()/pre-main gate · HMAC v1+v2 offline · online validate (profile≠lite) · `os.Exit(3)` fail-closed · **không bao giờ emit binary khi thiếu toolchain** | p5 |
 
 ---

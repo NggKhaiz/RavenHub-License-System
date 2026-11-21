@@ -101,6 +101,11 @@ export function errorHandler(err, req, res, _next) {
     res.status(429).json({ error: 'RATE_LIMITED', retryAfter: err.retryAfter });
     return;
   }
+  if (code === 'QUEUE_FULL') {
+    res.setHeader('Retry-After', '5');
+    res.status(429).json({ error: 'QUEUE_FULL' });
+    return;
+  }
   // unexpected → generic 500 (log server-side only)
   console.error('[foxforge] 500', req.method, req.path, err?.message || err);
   res.status(500).json({ error: 'INTERNAL' });

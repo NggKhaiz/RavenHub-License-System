@@ -12,6 +12,11 @@ import { securityHeaders, errorHandler, notFound } from './middleware/index.js';
 import { authRoutes } from './routes/auth.js';
 import { validateRoutes } from './routes/validate.js';
 import { adminRoutes } from './routes/admin.js';
+import { buildRoutes } from './routes/builds.js';
+import { federationRoutes } from './routes/federation.js';
+import { createBuildService } from './services/builds.js';
+import { createFedSync } from './services/fedsync.js';
+import { requireJWT } from './middleware/index.js';
 
 export async function createApp(config) {
   const db = await openDb(config.dbPath);
@@ -25,6 +30,8 @@ export async function createApp(config) {
   const rateAuth = createRateLimiter({ limitPerMin: config.limits.rateAuthPerMin });
   const rateValidate = createRateLimiter({ limitPerMin: config.limits.rateValidatePerMin });
   const rateAdmin = createRateLimiter({ limitPerMin: config.limits.rateIpPerMin });
+  const rateFed = createRateLimiter({ limitPerMin: config.limits.rateFedPerMin });
+  const builds = createBuildService({ config, db, audit });
 
   const app = express();
   app.disable('x-powered-by');
@@ -65,7 +72,18 @@ export async function createApp(config) {
   app.use('/api/auth', authRoutes({ config, db, audit, rateAuth }));
   const vRoutes = validateRoutes({ config, license, rateValidate });
   app.use('/api', vRoutes); // /api/v1/* + legacy /api/validate
-  app.use('/api', adminRoutes({ config, license, audit, rateAdmin }));
+  // federation (central: HMAC batch pull · node: sync trigger) — own auth, before admin
+  app.use('/api/federation', federationRoutes({ config, db, license, audit, rateFed }));
+  app.use('/api', buildRoutes({ config, builds, rateAdmin }));
+  if (config.mode === 'node') {
+    const fedSync = createFedSync({ config, db, audit });
+    app.post('/api/sync', requireJWT(config), async (req, res, next) => {
+      try { res.json(await fedSync.syncOnce()); } catch (e) { next(e); }
+    });
+    if (config.fed.intervalMs > 0) fedSync.start(config.fed.intervalMs);
+    app.on('close', () => fedSync.stop());
+  }
+  app.use('/api', adminRoutes({ config, license, audit, rateAdmin, db }));
 
   // static panel (self-hosted, CSP set by securityHeaders)
   const panelDir = path.join(config.root, 'panel');
@@ -76,9 +94,9 @@ export async function createApp(config) {
   app.use(errorHandler);
 
   app.on('close', () => {
-    rateGlobal.stop(); rateIp.stop(); rateAuth.stop(); rateValidate.stop(); rateAdmin.stop(); vRoutes.stop?.();
+    rateGlobal.stop(); rateIp.stop(); rateAuth.stop(); rateValidate.stop(); rateAdmin.stop(); rateFed.stop(); vRoutes.stop?.();
     try { db.close(); } catch { /* already closed */ }
   });
 
-  return { app, db, audit, license };
+  return { app, db, audit, license, builds };
 }

@@ -160,7 +160,19 @@ export function loadConfig({ withIdentity = true } = {}) {
       refreshTtlSec: int('REFRESH_TTL_SEC', 604800, { min: 3600, max: 7_776_000 }),
       nonceRetentionMs: int('NONCE_RETENTION_MS', 3_600_000, { min: 60_000, max: 86_400_000 }),
       maxPendingHandshakes: int('MAX_PENDING_HANDSHAKES', 5000, { min: 100, max: 100_000 }),
+      rateFedPerMin: int('RATE_LIMIT_FED', 60, { min: 1, max: 1_000_000 }),
+      buildQueueMax: int('BUILD_QUEUE_MAX', 10, { min: 1, max: 100 }),
+      buildSourceMax: int('BUILD_SOURCE_MAX', 262144, { min: 1024, max: 1_048_576 }),
     }),
+    // federation (MODE=node pulls from central in batches — never overloads it)
+    fed: Object.freeze({
+      centralUrl: str('FED_CENTRAL_URL', '').replace(/\/+$/, ''),
+      nodeId: str('FED_ID', ''),
+      secret: str('FED_SECRET', ''),
+      slug: str('FED_SLUG', ''),
+      intervalMs: int('SYNC_INTERVAL_MS', 0, { min: 0, max: 3_600_000 }),
+    }),
+    publicBase: str('PUBLIC_BASE', '').replace(/\/+$/, ''),
   };
 
   // production hardening checks

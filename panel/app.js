@@ -119,6 +119,9 @@ async function refreshAll() {
     $('st-apps').textContent = stats.apps;
     $('st-audit').textContent = audit.ok ? '✓' : '✗';
     $('st-audit').style.color = audit.ok ? 'var(--peach)' : 'var(--red)';
+    if (stats.builds) $('st-queue').textContent = `${stats.builds.pending + stats.builds.running} / ${stats.builds.capacity}`;
+    if (stats.federation) $('st-fed').textContent = String(stats.federation.nodes ?? 0);
+    $('st-v24').textContent = stats.validations24h ?? 0;
 
     // apps
     const appRows = apps.apps.map((a) => `<tr>
