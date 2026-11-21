@@ -32,6 +32,9 @@ export async function createApp(config) {
   const rateAdmin = createRateLimiter({ limitPerMin: config.limits.rateIpPerMin });
   const rateFed = createRateLimiter({ limitPerMin: config.limits.rateFedPerMin });
   const builds = createBuildService({ config, db, audit });
+  // P7: load engine modules in the persistent build worker while idle —
+  // first build then never pays ~330ms CPU engine loading next to live traffic.
+  builds.warmup();
 
   const app = express();
   app.disable('x-powered-by');

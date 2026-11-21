@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { Worker } from 'node:worker_threads';
 import { RavenError } from '../../../packages/core/src/errors.js';
 
 const LANGS = new Set(['lua', 'js', 'go', 'rust']);
@@ -88,85 +89,120 @@ export function createBuildService({ config, db, audit }) {
 
   async function execute(job) {
     const src = fs.readFileSync(job.src_path, 'utf8');
-    const idDir = path.join(outRoot, job.id);
-    if (job.lang === 'lua') {
-      const { protect } = await import('../../../packages/engines/lua/src/protect.js');
-      const seed = (Date.now() ^ crypto.randomInt(1, 0x7fffffff)) >>> 0;
-      const r = protect(src, { seed, buildId: job.id, profile: 'max' });
-      const artifact = path.join(outRoot, `${job.id}.lua`);
-      fs.writeFileSync(artifact, r.code, { mode: 0o600 });
-      return artifact;
-    }
-    if (job.lang === 'js') {
+    if (src.length === 0) throw new RavenError('INVALID_FORMAT', 'empty source');
+    // licenseConfig for engines that need it (js/go/rust) — built on main thread (DB access)
+    let licenseConfig = null;
+    if (job.lang !== 'lua') {
       const app = db.prepare('SELECT * FROM apps WHERE slug = ?').get(job.slug);
       if (!app) throw new RavenError('INVALID_FORMAT', 'unknown app');
-      fs.mkdirSync(idDir, { recursive: true });
-      const entry = path.join(idDir, 'entry.js');
-      fs.writeFileSync(entry, src, { mode: 0o600 });
-      const { protect } = await import('../../../packages/engines/node/src/index.js');
-      const apiBase = config.publicBase || `http://127.0.0.1:${config.port}`;
-      const r = await protect({
-        entry,
-        out: path.join(idDir, 'dist'),
-        profile: 'standard',
-        licenseConfig: {
-          v: 1,
-          slug: app.slug,
-          apiBase,
-          checkSalt: Buffer.from(app.key_check_salt).toString('hex'),
-          hwidSalt: Buffer.from(app.hwid_salt).toString('hex'),
-          publicKey: app.sign_pub,
-        },
-      });
-      return r.out;
+      licenseConfig = {
+        v: 1,
+        slug: app.slug,
+        apiBase: config.publicBase || `http://127.0.0.1:${config.port}`,
+        checkSalt: Buffer.from(app.key_check_salt).toString('hex'),
+        hwidSalt: Buffer.from(app.hwid_salt).toString('hex'),
+        publicKey: app.sign_pub,
+      };
     }
-    if (job.lang === 'go') {
-      const { protect, hasGo } = await import('../../../packages/engines/go/src/index.js');
-      if (!hasGo()) throw Object.assign(new Error('go toolchain missing'), { code: 'TOOLCHAIN_MISSING' });
-      const app = db.prepare('SELECT * FROM apps WHERE slug = ?').get(job.slug);
-      if (!app) throw new RavenError('INVALID_FORMAT', 'unknown app');
-      fs.mkdirSync(idDir, { recursive: true });
-      const entry = path.join(idDir, 'main.go');
-      fs.writeFileSync(entry, src, { mode: 0o600 });
-      const r = await protect({
-        entry,
-        out: path.join(idDir, 'dist'),
-        profile: 'standard',
-        licenseConfig: {
-          v: 1,
-          slug: app.slug,
-          apiBase: config.publicBase || '',
-          checkSalt: Buffer.from(app.key_check_salt).toString('hex'),
-          hwidSalt: Buffer.from(app.hwid_salt).toString('hex'),
-          publicKey: app.sign_pub,
-        },
-      });
-      return r.out;
+    const outDir = path.join(config.dataDir, 'builds', job.id);
+    return runWorker({
+      lang: job.lang,
+      srcPath: job.src_path,
+      outDir,
+      licenseConfig,
+    });
+  }
+
+  // ── P7: PERSISTENT worker thread ──────────────────────────────────────────
+  // One long-lived isolate: engine modules stay import-cached (a warm build
+  // runs only protect ~10-50ms; cold engine loading ~330ms CPU is paid once
+  // at warmup, during boot-idle — otherwise it contends with API traffic and
+  // blows the p95 ≤5ms budget). Jobs correlate by {id}; serialized on one chain.
+  // resourceLimits give the engine its own heap while the API process stays
+  // capped low for the RSS budget (§2.3 ≤120MB).
+  let worker = null;
+  let jobSeq = 0;
+  let idleTimer = null;
+  const jobs = new Map();
+
+  // release the warm engine isolate after BUILD_WORKER_IDLE_MS of no builds —
+  // steady-state RSS budget (§2.3 ≤120MB) applies when the queue is idle.
+  function scheduleIdleKill() {
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => {
+      if (worker && jobs.size === 0) {
+        worker.terminate();
+        worker = null;
+      }
+    }, config.limits?.buildWorkerIdleMs ?? 60_000);
+    idleTimer.unref?.();
+  }
+
+  function failAllJobs(err) {
+    for (const [, job] of jobs) {
+      clearTimeout(job.timer);
+      job.reject(err);
     }
-    if (job.lang === 'rust') {
-      const { protect, hasCargo } = await import('../../../packages/engines/rust/src/index.js');
-      if (!hasCargo()) throw Object.assign(new Error('cargo toolchain missing'), { code: 'TOOLCHAIN_MISSING' });
-      const app = db.prepare('SELECT * FROM apps WHERE slug = ?').get(job.slug);
-      if (!app) throw new RavenError('INVALID_FORMAT', 'unknown app');
-      fs.mkdirSync(idDir, { recursive: true });
-      const entry = path.join(idDir, 'main.rs');
-      fs.writeFileSync(entry, src, { mode: 0o600 });
-      const r = await protect({
-        entry,
-        out: path.join(idDir, 'dist'),
-        profile: 'standard',
-        licenseConfig: {
-          v: 1,
-          slug: app.slug,
-          apiBase: config.publicBase || '',
-          checkSalt: Buffer.from(app.key_check_salt).toString('hex'),
-          hwidSalt: Buffer.from(app.hwid_salt).toString('hex'),
-          publicKey: app.sign_pub,
-        },
-      });
-      return r.out;
-    }
-    throw new RavenError('INVALID_FORMAT', 'unsupported lang');
+    jobs.clear();
+    worker = null;
+    scheduleIdleKill();
+  }
+
+  function ensureWorker() {
+    if (worker) return worker;
+    worker = new Worker(new URL('./buildworker.js', import.meta.url), {
+      workerData: {},
+      resourceLimits: {
+        maxOldGenerationSizeMb: 128,
+        maxYoungGenerationSizeMb: 16,
+      },
+    });
+    worker.on('message', (msg) => {
+      const job = jobs.get(msg.id);
+      if (!job) return; // timed-out or warmed-up stale reply
+      jobs.delete(msg.id);
+      clearTimeout(job.timer);
+      if (msg.ok) job.resolve(msg.artifact ?? true);
+      else job.reject(Object.assign(new Error(msg.message || 'build failed'), { code: msg.code || 'BUILD_FAILED' }));
+      scheduleIdleKill();
+    });
+    worker.on('error', (err) => failAllJobs(Object.assign(err, { code: err.code || 'BUILD_FAILED' })));
+    worker.on('exit', (code) => {
+      worker = null;
+      if (jobs.size) {
+        failAllJobs(Object.assign(new Error('worker exited ' + code), { code: 'BUILD_FAILED' }));
+      }
+    });
+    return worker;
+  }
+
+  function runWorker(workerData) {
+    return new Promise((resolve, reject) => {
+      clearTimeout(idleTimer); // active build — keep the warm worker
+      const w = ensureWorker();
+      const id = ++jobSeq;
+      const timer = setTimeout(() => {
+        jobs.delete(id);
+        const dying = worker;
+        worker = null;
+        dying?.terminate();
+        scheduleIdleKill();
+        reject(Object.assign(new Error('build timeout'), { code: 'BUILD_TIMEOUT' }));
+      }, 180_000);
+      jobs.set(id, { resolve, reject, timer });
+      w.postMessage({ id, ...workerData });
+    });
+  }
+
+  /** Pre-load engines in the worker while the server is idle (fire & forget). */
+  function warmup() {
+    try {
+      const w = ensureWorker();
+      const id = ++jobSeq;
+      const timer = setTimeout(() => { jobs.delete(id); }, 60_000);
+      jobs.set(id, { resolve: () => {}, reject: () => {}, timer });
+      w.postMessage({ id, warmup: true });
+    } catch { /* best-effort */ }
   }
 
   function get(id) {
@@ -195,5 +231,5 @@ export function createBuildService({ config, db, audit }) {
     return out;
   }
 
-  return { enqueue, get, stats, pump, artifactPath, setPaused };
+  return { enqueue, get, stats, pump, artifactPath, setPaused, warmup };
 }

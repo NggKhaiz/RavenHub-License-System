@@ -162,6 +162,9 @@ export function loadConfig({ withIdentity = true } = {}) {
       maxPendingHandshakes: int('MAX_PENDING_HANDSHAKES', 5000, { min: 100, max: 100_000 }),
       rateFedPerMin: int('RATE_LIMIT_FED', 60, { min: 1, max: 1_000_000 }),
       buildQueueMax: int('BUILD_QUEUE_MAX', 10, { min: 1, max: 100 }),
+      // P7: persistent build worker releases its engine memory after idle —
+      // keeps steady-state RSS ≤120MB (§2.3) while staying warm under load.
+      buildWorkerIdleMs: int('BUILD_WORKER_IDLE_MS', 60_000, { min: 1000, max: 3_600_000 }),
       buildSourceMax: int('BUILD_SOURCE_MAX', 262144, { min: 1024, max: 1_048_576 }),
     }),
     // federation (MODE=node pulls from central in batches — never overloads it)
