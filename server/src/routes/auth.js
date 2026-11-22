@@ -23,6 +23,7 @@ export function authRoutes({ config, db, audit, rateAuth }) {
     getRefresh: db.prepare('SELECT * FROM refresh_tokens WHERE id_hash = ?'),
     revokeRefresh: db.prepare('UPDATE refresh_tokens SET revoked = 1 WHERE id_hash = ?'),
     revokeAll: db.prepare('UPDATE refresh_tokens SET revoked = 1 WHERE username = ?'),
+    setPassword: db.prepare('UPDATE admins SET password_hash = ? WHERE username = ?'),
     pruneRefresh: db.prepare('DELETE FROM refresh_tokens WHERE expires_at < ?'),
   };
 
@@ -145,6 +146,29 @@ export function authRoutes({ config, db, audit, rateAuth }) {
     }
     q.enableTotp.run(admin.username);
     audit.record(admin.username, 'totp.enable', admin.username);
+    res.json({ ok: true });
+  });
+
+  // ── password rotation (authenticated) ─────────────────────────
+  // Wrong current → 401 (caller is already authenticated, no leak to
+  // others). Weak next → 400 WEAK_PASSWORD. Success revokes EVERY refresh
+  // session for the account: other devices must sign in again.
+  r.post('/password', requireJWT(config), express.json({ limit: '4kb' }), (req, res) => {
+    const admin = q.getAdmin.get(req.user.sub);
+    if (!admin) { res.status(401).json({ error: 'UNAUTHORIZED' }); return; }
+    const current = String(req.body?.current ?? '');
+    const next = req.body?.next;
+    if (!admin.password_hash || !verifyPassword(current, admin.password_hash, config.sessionPepper)) {
+      audit.record(admin.username, 'auth.password-denied', admin.username);
+      res.status(401).json({ error: 'UNAUTHORIZED' });
+      return;
+    }
+    let hash;
+    try { hash = hashPassword(next, config.sessionPepper); }
+    catch { res.status(400).json({ error: 'WEAK_PASSWORD' }); return; }
+    q.setPassword.run(hash, admin.username);
+    q.revokeAll.run(admin.username);
+    audit.record(admin.username, 'auth.password-change', admin.username);
     res.json({ ok: true });
   });
 

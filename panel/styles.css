@@ -171,3 +171,24 @@
     .lic-list li { font-family:var(--mono); font-size:12.5px; color:var(--subtext1); }
     .cust-select { width:auto; min-width:110px; padding:4px 8px; font-size:12px; min-height:28px; }
     .row-actions button.danger { color:var(--red); border-color:rgba(243,139,168,.4); }
+
+    /* ── completion pass: audit · settings · federation · key status ── */
+    .panel h2 .tag.ok { color:var(--green); border:1px solid rgba(166,227,161,.35); }
+    .panel h2 .tag.bad { color:var(--red); border:1px solid rgba(243,139,168,.4); }
+    .audit-detail {
+      display:block; max-width:240px; font-family:var(--mono); font-size:12px;
+      color:var(--subtext0); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+    }
+    td code { font-family:var(--mono); font-size:12.5px; color:var(--subtext1); word-break:break-all; }
+    h2 .row-actions { display:inline-flex; gap:6px; margin-left:8px; vertical-align:middle; }
+    h2 select, #keys-app {
+      width:auto; min-height:28px; padding:4px 10px; font-size:12.5px; margin-top:0;
+      background:var(--surface0);
+    }
+    #totp-panel code, #fed-secret {
+      font-family:var(--mono); font-size:12.5px; color:var(--peach);
+      word-break:break-all; background:var(--base); border:1px solid var(--surface0);
+      border-radius:6px; padding:4px 8px; display:inline-block; max-width:100%;
+    }
+    #fed-secret { margin-top:10px; line-height:1.6; }
+    #totp-panel { margin-top:6px; }

@@ -9,6 +9,8 @@ let customers = [];          // cache for selects + table
 let currentCustomerId = null;
 let deleteArmed = false;
 let deleteTimer = null;
+let appsCache = [];         // {id, slug, ...} — fed + keys filters
+const slugById = (id) => (appsCache.find((a) => a.id === id) || {}).slug || `#${id}`;
 
 // Server errors are uniform { error: 'CODE' } (no message leak — security
 // design). Map the codes users can actually hit to copy that names the
@@ -23,6 +25,7 @@ const ERROR_COPY = {
   INVALID_FORMAT: 'That input is not valid.',
   INVALID_ARGUMENT: 'One of the fields has an invalid value.',
   INTERNAL: 'Server error — try again.',
+  TOTP_INVALID: 'That 2FA code is wrong or expired. Check your authenticator app.',
 };
 
 function friendlyError(err) {
@@ -59,7 +62,7 @@ async function api(method, path, body, retry = true) {
   const res = await fetch(API + path, {
     method, headers, body: body === undefined ? undefined : JSON.stringify(body),
   });
-  if (res.status === 401 && retry && path !== '/auth/login') {
+  if (res.status === 401 && retry && path !== '/auth/login' && path !== '/auth/password') {
     const r = await fetch(API + '/auth/refresh', { method: 'POST' });
     if (r.ok) {
       token = (await r.json()).token;
@@ -115,7 +118,9 @@ function switchView(name) {
     else btn.removeAttribute('aria-current');
   }
   if (name === 'customers') loadCustomers();
-  if (name === 'dashboard') refreshCeo();
+  if (name === 'dashboard') { refreshCeo(); loadFedNodes(); }
+  if (name === 'audit') loadAudit();
+  if (name === 'settings') loadSettings();
 }
 
 document.querySelector('.nav').addEventListener('click', (e) => {
@@ -149,16 +154,7 @@ async function refreshCeo() {
     const row = $('ceo-queue-row');
     row.innerHTML = `<td>${b.pending}</td><td>${b.running}</td><td>${b.done}</td><td>${b.failed}</td>`;
     $('ceo-queue-tag').textContent = `capacity ${b.capacity}`;
-    const fed = ceo.health.federation;
-    const fedEl = $('ceo-fed');
-    if (fed.nodes > 0) {
-      fedEl.classList.remove('empty');
-      fedEl.textContent = `${fed.nodes} node(s) connected · last seen ${fed.lastSeen ? fmtDate(fed.lastSeen) : 'never'}`;
-    } else {
-      fedEl.classList.add('empty');
-      fedEl.textContent = 'No federation nodes connected (MODE=central).';
-    }
-    $('ceo-fed-tag').textContent = `${fed.nodes} total`;
+    // federation node list is rendered by loadFedNodes() (fed-table)
   } catch (err) {
     if (err.code !== 'UNAUTHORIZED') console.error(err);
   }
@@ -340,6 +336,12 @@ $('cd-deals').addEventListener('change', async (e) => {
 async function loadApps() {
   try {
     const apps = await api('GET', '/apps');
+    appsCache = apps.apps;
+    $('app-slug-list').innerHTML = apps.apps.map((a) => `<option value="${esc(a.slug)}">`).join('');
+    const keepApp = $('keys-app').value;
+    $('keys-app').innerHTML = '<option value="">All apps</option>' +
+      apps.apps.map((a) => `<option value="${esc(a.slug)}">${esc(a.slug)}</option>`).join('');
+    $('keys-app').value = keepApp;
     const rows = apps.apps.map((a) => `<tr>
       <td>${esc(a.slug)}</td><td class="plain">${esc(a.name)}</td>
       <td class="col-hide">${esc(a.key_prefix)}</td>
@@ -370,7 +372,8 @@ $('app-form').addEventListener('submit', (e) => {
 // ── keys ────────────────────────────────────────────────────────
 async function loadKeys() {
   try {
-    const keys = await api('GET', '/keys?limit=100');
+    const app = $('keys-app').value;
+    const keys = await api('GET', `/keys?limit=100${app ? `&app=${encodeURIComponent(app)}` : ''}`);
     const rows = keys.keys.map((k) => {
       const expired = k.expires_at <= Date.now();
       const cls = k.status !== 'active' ? 'bad' : expired ? 'warn' : 'ok';
@@ -384,6 +387,9 @@ async function loadKeys() {
         <td><select class="cust-select" data-key="${k.id}" aria-label="Customer for key">${opts}</select></td>
         <td class="col-hide">${fmtDate(k.expires_at)}</td>
         <td><span class="pill ${cls}">${label}</span>
+          <select class="cust-select" data-key-status="${k.id}" aria-label="Key status">
+            ${['active', 'suspended', 'revoked'].map((st) => `<option ${st === k.status ? 'selected' : ''}>${st}</option>`).join('')}
+          </select>
           <span class="row-actions">
             <button class="ghost" data-act="reset" data-id="${k.id}">Reset HWID</button>
           </span>
@@ -396,7 +402,18 @@ async function loadKeys() {
   } catch (err) { if (err.code !== 'UNAUTHORIZED') console.error(err); }
 }
 
+$('keys-app').addEventListener('change', () => loadKeys());
+
 $('keys-table').addEventListener('change', async (e) => {
+  const st = e.target.closest('select[data-key-status]');
+  if (st) {
+    try {
+      await api('POST', `/keys/${st.dataset.keyStatus}/status`, { status: st.value });
+      toast(`Key marked ${st.value}.`);
+      await loadKeys();
+    } catch (err) { toast(friendlyError(err), true); await loadKeys(); }
+    return;
+  }
   const sel = e.target.closest('select[data-key]');
   if (!sel) return;
   const id = Number(sel.dataset.key);
@@ -444,9 +461,124 @@ document.addEventListener('click', (e) => {
   });
 });
 
+// ── audit ───────────────────────────────────────────────────────
+async function loadAudit() {
+  try {
+    const [log, ver] = await Promise.all([
+      api('GET', '/audit?limit=100'),
+      api('GET', '/audit/verify'),
+    ]);
+    const tag = $('audit-verify-tag');
+    tag.textContent = ver.ok ? `✓ verified · ${ver.count ?? '?'} entries` : '✗ chain broken';
+    tag.classList.toggle('ok', ver.ok);
+    tag.classList.toggle('bad', !ver.ok);
+    $('audit-table').querySelector('tbody').innerHTML = log.entries.map((e) => `<tr>
+      <td class="plain col-hide">${fmtDate(e.ts)}</td>
+      <td>${esc(e.actor)}</td>
+      <td><code>${esc(e.action)}</code></td>
+      <td class="plain">${esc(e.subject)}</td>
+      <td class="col-hide"><span class="audit-detail" title="${esc(e.detail)}">${esc(e.detail)}</span></td>
+    </tr>`).join('');
+    $('audit-empty').classList.toggle('hidden', log.entries.length > 0);
+  } catch (err) { if (err.code !== 'UNAUTHORIZED') toast(friendlyError(err), true); }
+}
+$('audit-refresh').addEventListener('click', () => withBusy($('audit-refresh'), loadAudit));
+
+// ── federation nodes (dashboard) ────────────────────────────────
+async function loadFedNodes() {
+  try {
+    const d = await api('GET', '/federation/nodes');
+    $('fed-table').querySelector('tbody').innerHTML = d.nodes.map((n) => `<tr>
+      <td class="plain">${esc(n.name || 'node')}</td>
+      <td class="plain col-hide"><code>${esc(n.id)}</code></td>
+      <td>${esc(slugById(n.app_id))}</td>
+      <td class="col-hide">${n.last_seen_at ? fmtDate(n.last_seen_at) : 'never'}</td>
+    </tr>`).join('');
+    $('fed-empty').classList.toggle('hidden', d.nodes.length > 0);
+    $('ceo-fed-tag').textContent = `${d.nodes.length} total`;
+  } catch (err) { if (err.code !== 'UNAUTHORIZED') console.error(err); }
+}
+
+$('fed-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const btn = e.target.querySelector('button[type="submit"]');
+  withBusy(btn, async () => {
+    try {
+      const out = await api('POST', '/federation/nodes', {
+        slug: $('fed-app').value.trim(),
+        name: $('fed-name').value.trim(),
+      });
+      const hint = $('fed-secret');
+      hint.classList.remove('hidden');
+      hint.textContent = `Node ${out.id} registered. Shared secret (copy it now, shown once): ${out.secret}`;
+      $('fed-name').value = '';
+      toast('Federation node registered.');
+      await loadFedNodes();
+    } catch (err) { toast(friendlyError(err), true); }
+  });
+});
+
+// ── settings: password + 2FA ────────────────────────────────────
+async function loadSettings() {
+  try {
+    const me = await api('GET', '/auth/me');
+    $('set-username').textContent = me.username;
+    const pill = $('set-totp');
+    pill.textContent = me.totpEnabled ? 'enabled' : 'disabled';
+    pill.classList.toggle('ok', me.totpEnabled);
+    pill.classList.toggle('bad', !me.totpEnabled);
+    if (me.totpEnabled) { $('totp-setup').classList.add('hidden'); $('totp-panel').hidden = true; }
+  } catch (err) { if (err.code !== 'UNAUTHORIZED') console.error(err); }
+}
+
+$('pw-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const btn = e.target.querySelector('button[type="submit"]');
+  withBusy(btn, async () => {
+    const next = $('pw-next').value;
+    if (next !== $('pw-confirm').value) { toast('New passwords do not match.', true); return; }
+    try {
+      await api('POST', '/auth/password', { current: $('pw-current').value, next });
+      toast('Password updated. Other devices were signed out.');
+      $('pw-current').value = ''; $('pw-next').value = ''; $('pw-confirm').value = '';
+    } catch (err) {
+      if (err.code === 'UNAUTHORIZED') toast('Current password is incorrect.', true);
+      else toast(friendlyError(err), true);
+    }
+  });
+});
+
+$('totp-setup').addEventListener('click', () => {
+  withBusy($('totp-setup'), async () => {
+    try {
+      const d = await api('POST', '/totp/setup', {});
+      $('totp-link').href = d.otpauth;
+      $('totp-secret').textContent = d.secret;
+      $('totp-panel').hidden = false;
+      toast('Scan or tap the link in your authenticator app.');
+    } catch (err) { toast(friendlyError(err), true); }
+  });
+});
+
+$('totp-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const btn = e.target.querySelector('button[type="submit"]');
+  withBusy(btn, async () => {
+    try {
+      await api('POST', '/totp/enable', { code: $('totp-code').value.trim() });
+      toast('Two-factor authentication is on.');
+      $('totp-code').value = '';
+      await loadSettings();
+    } catch (err) { toast(friendlyError(err), true); }
+  });
+});
+
 // ── orchestration ───────────────────────────────────────────────
 async function refreshAll() {
-  await Promise.all([refreshCeo(), loadApps(), loadKeys(), view === 'customers' ? loadCustomers() : Promise.resolve()]);
+  await Promise.all([
+    refreshCeo(), loadApps(), loadKeys(), loadFedNodes(),
+    view === 'customers' ? loadCustomers() : Promise.resolve(),
+  ]);
 }
 
 // ── login / boot ────────────────────────────────────────────────

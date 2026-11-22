@@ -308,8 +308,10 @@ describe('P6 panel stats', () => {
     const html = fs.readFileSync(path.join(process.cwd(), 'panel', 'index.html'), 'utf8');
     // CRM/CEO rework: stats grid became the CEO KPI dashboard (ceo-* ids)
     assert.ok(html.includes('id="ceo-queue-row"'));
-    assert.ok(html.includes('id="ceo-fed"'));
+    assert.ok(html.includes('id="fed-table"'), 'federation node list');
     assert.ok(html.includes('id="ceo-v24"'));
     assert.ok(html.includes('id="view-customers"'), 'CRM section present');
+    assert.ok(html.includes('id="view-audit"'), 'audit section present');
+    assert.ok(html.includes('id="view-settings"'), 'settings section present');
   });
 });
