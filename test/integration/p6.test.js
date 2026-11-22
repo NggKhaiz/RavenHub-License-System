@@ -304,10 +304,12 @@ describe('P6 panel stats', () => {
     assert.equal(s.mode, 'central');
   });
 
-  test('panel HTML renders the new stat cards', () => {
+  test('panel HTML renders the CEO dashboard cards', () => {
     const html = fs.readFileSync(path.join(process.cwd(), 'panel', 'index.html'), 'utf8');
-    assert.ok(html.includes('id="st-queue"'));
-    assert.ok(html.includes('id="st-fed"'));
-    assert.ok(html.includes('id="st-v24"'));
+    // CRM/CEO rework: stats grid became the CEO KPI dashboard (ceo-* ids)
+    assert.ok(html.includes('id="ceo-queue-row"'));
+    assert.ok(html.includes('id="ceo-fed"'));
+    assert.ok(html.includes('id="ceo-v24"'));
+    assert.ok(html.includes('id="view-customers"'), 'CRM section present');
   });
 });

@@ -93,7 +93,10 @@ export async function createApp(config) {
   // static panel (self-hosted, CSP set by securityHeaders)
   const panelDir = path.join(config.root, 'panel');
   app.use('/panel', express.static(panelDir, { index: 'index.html', etag: true, maxAge: '5m' }));
-  app.get('/', (req, res) => res.redirect(302, '/panel/'));
+  // public landing (static, zero JS, CSP-compliant: style-src 'self')
+  const siteDir = path.join(config.root, 'site');
+  app.use('/site', express.static(siteDir, { index: false, etag: true, maxAge: '5m' }));
+  app.get('/', (req, res) => res.sendFile(path.join(siteDir, 'index.html')));
 
   app.use(notFound);
   app.use(errorHandler);

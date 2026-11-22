@@ -78,3 +78,10 @@ npm run test:load                         # budget §2.3 (khi đổi server/runt
 - **`issueKey`**: nhận `customerId` (validate tồn tại), trả `created[i].id` (lastInsertRowid) cho CRM UI.
 - **Frontend panel** (Operate mode): view-nav Dashboard/Customers/Apps/Keys; CEO KPI cards (`GET /ceo`: revenue cents→USD `Intl.NumberFormat`, pipeline, customers split, licenses, validations24h, audit ✓, health, build queue table, federation); Customers table + detail (status/notes patch, deals list + add deal + status change open→won/lost, licenses list, delete 2-step arm → unlink licences không xoá key); Keys bảng thêm cột Customer `<select>` → `PATCH /keys/:id/customer` (link/unlink inline).
 - **Gates**: impeccable detect panel/ **0** · copy-lint index.html **0 FAIL / 0 WARN** (em dash ≤ budget) · load **✅ RSS 116.8/120MB** · smoke E2E curl (bootstrap→customer→key+customerId→deal→/ceo→panel 200).
+
+### Public landing at / (task 2026-11-20, tiếp CRM/CEO)
+- **TDD**: `test/integration/landing.test.js` (5 tests: 200 HTML + brand/panel link, CSP zero-JS/no-inline-style, SEO meta + không leak internals, security headers, /panel/ regression) RED → GREEN.
+- **Route**: `/` serve `site/index.html` (sendFile) thay redirect302; `/site/*` static. CSP đã áp sẵn cho `req.path === '/'` (middleware securityHeaders).
+- **Design**: `site/landing.css` — Catppuccin Mocha, zero JS (anchor + CSS scroll-behavior, reduced-motion guard), ≥12px body, responsive 3-breakpoint, focus-visible, skip link.
+- **Copy**: hero + stat strip (≤5ms/12 layers/256µs/0đ) + 6 features + 3 steps + quickstart CLI/server (API thật từ `packages/cli`: `foxforge protect --lang luau --profile standard`) + security 6 mục + pricing free/self-host + footer (VN tagline).
+- **Gates**: detect site/ **0** (sau khi fix8: bỏ hero-eyebrow, `.sec-item h3` mauve→text, `a:hover` bỏ color để hết peach↔light false pair, số heading "Five languages, one protocol"→"Ship in five languages" cho copy budget) · copy-lint **0/0** · suite **168 pass/0 fail/1 skip** (p6 `st-*` → `ceo-*` contract update) · load **✅ ALL BUDGETS**.
