@@ -18,11 +18,15 @@
         <img src="/panel/assets/favicon-64.png" alt="FoxForge" width="44" height="44" />
         <div><h1>FoxForge</h1><small>license control</small></div>
       </div>
-      <label for="username">Username</label>
-      <input id="username" name="username" autocomplete="username" required spellcheck="false" />
-      <label for="password">Password</label>
-      <input id="password" name="password" type="password" autocomplete="current-password" required />
-      <div id="totp-wrap" class="hidden">
+      <div class="field">
+        <label for="username">Username</label>
+        <input id="username" name="username" autocomplete="username" required spellcheck="false" />
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required />
+      </div>
+      <div id="totp-wrap" class="field hidden">
         <label for="totp">2FA code</label>
         <input id="totp" name="totp" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" />
       </div>
@@ -35,8 +39,8 @@
 
   <!-- APP -->
   <div id="app-view" class="hidden">
-    <header>
-      <div class="brand">
+    <aside class="sidebar">
+      <div class="brand side-brand">
         <img src="/panel/assets/favicon-64.png" alt="" width="34" height="34" />
         <div><h1>FoxForge</h1><small>license control</small></div>
       </div>
@@ -48,13 +52,13 @@
         <button type="button" class="navbtn" data-view="audit">Audit</button>
         <button type="button" class="navbtn" data-view="settings">Settings</button>
       </nav>
-      <div class="who">
+      <div class="side-foot">
         <span id="who-user"></span>
         <button class="ghost" id="logout-btn" type="button">Sign out</button>
       </div>
-    </header>
-    <main id="main-content">
+    </aside>
 
+    <div class="content" id="main-content" tabindex="-1">
       <!-- ── CEO DASHBOARD ── -->
       <section id="view-dashboard" class="view">
         <div class="grid" id="ceo-grid">
@@ -82,70 +86,13 @@
             <thead><tr><th>Node</th><th class="col-hide">ID</th><th>App</th><th class="col-hide">Last pull</th></tr></thead>
             <tbody></tbody>
           </table>
-          <div class="empty hidden" id="fed-empty">No nodes yet — register one to sync keys in batches.</div>
+          <div class="empty hidden" id="fed-empty">No nodes yet. Register one to sync keys in batches.</div>
           <form class="issue" id="fed-form">
             <div><label for="fed-app">App slug</label><input id="fed-app" placeholder="demo" required list="app-slug-list" /></div>
             <div><label for="fed-name">Node name</label><input id="fed-name" placeholder="studio-office" required maxlength="64" /></div>
             <button type="submit">Register node</button>
           </form>
           <p class="hint hidden" id="fed-secret"></p>
-        </div>
-      </section>
-
-      <!-- ── AUDIT ── -->
-      <section id="view-audit" class="view hidden">
-        <div class="panel">
-          <h2>Audit chain
-            <span class="tag" id="audit-verify-tag">–</span>
-            <span class="row-actions"><button type="button" class="ghost" id="audit-refresh">Refresh</button></span>
-          </h2>
-          <p class="hint" id="audit-hint">HMAC-keyed ledger: editing any historical row breaks verification.</p>
-          <table id="audit-table">
-            <thead><tr><th class="col-hide">Time</th><th>Actor</th><th>Action</th><th>Subject</th><th class="col-hide">Detail</th></tr></thead>
-            <tbody></tbody>
-          </table>
-          <div class="empty hidden" id="audit-empty">No entries recorded yet.</div>
-        </div>
-      </section>
-
-      <!-- ── SETTINGS ── -->
-      <section id="view-settings" class="view hidden">
-        <div class="panel">
-          <h2>Account</h2>
-          <div class="cd-body">
-            <div class="cd-col">
-              <h3>Session</h3>
-              <p class="hint">Signed in as <strong id="set-username">–</strong> · 2FA
-                <span class="pill" id="set-totp">–</span></p>
-              <h3>Change password</h3>
-              <form id="pw-form">
-                <label for="pw-current">Current password</label>
-                <input id="pw-current" type="password" autocomplete="current-password" required />
-                <label for="pw-next">New password (min 10 characters)</label>
-                <input id="pw-next" type="password" autocomplete="new-password" required minlength="10" />
-                <label for="pw-confirm">Repeat new password</label>
-                <input id="pw-confirm" type="password" autocomplete="new-password" required minlength="10" />
-                <div class="row-actions"><button type="submit">Update password</button></div>
-                <p class="hint">Rotating the password signs out every other device.</p>
-              </form>
-            </div>
-            <div class="cd-col">
-              <h3>Two-factor authentication</h3>
-              <p class="hint">Time-based one-time passwords (RFC 6238) with your existing authenticator app.</p>
-              <div class="row-actions">
-                <button type="button" id="totp-setup">Set up 2FA</button>
-              </div>
-              <div id="totp-panel" hidden>
-                <p class="hint">Add this to your authenticator app, then enter the 6-digit code:</p>
-                <p><a id="totp-link" href="#"><code id="totp-secret"></code></a></p>
-                <form id="totp-form">
-                  <label for="totp-code">6-digit code</label>
-                  <input id="totp-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required />
-                  <div class="row-actions"><button type="submit">Activate 2FA</button></div>
-                </form>
-              </div>
-            </div>
-          </div>
         </div>
       </section>
 
@@ -195,7 +142,7 @@
           <div class="empty hidden" id="cust-empty">No customers yet. Add your first below.</div>
           <form class="issue" id="cust-form">
             <div><label for="cust-name">Name</label><input id="cust-name" placeholder="Acme Studios" required maxlength="120" /></div>
-            <div><label for="cust-email">Email</label><input id="cust-email" type="email" placeholder="ceo@acme.dev" maxlength="200" /></div>
+            <div><label for="cust-email">Email</label><input id="cust-email" type="email" placeholder="ceo@acme.dev" maxlength="200" spellcheck="false" /></div>
             <div><label for="cust-company">Company</label><input id="cust-company" maxlength="200" placeholder="Optional" /></div>
             <div><label for="cust-status">Status</label>
               <select id="cust-status"><option>lead</option><option>active</option><option>churned</option></select>
@@ -216,7 +163,7 @@
           <div class="empty hidden" id="apps-empty">No apps yet. Create one below.</div>
           <form class="issue" id="app-form">
             <div><label for="app-name">New app name</label><input id="app-name" placeholder="My Tool" required /></div>
-            <div><label for="app-prefix">Key prefix</label><input id="app-prefix" placeholder="FOX" pattern="[A-Za-z0-9_-]{1,32}" /></div>
+            <div><label for="app-prefix">Key prefix</label><input id="app-prefix" placeholder="FOX" pattern="[A-Za-z0-9_-]{1,32}" spellcheck="false" /></div>
             <button type="submit">Create app</button>
           </form>
         </div>
@@ -239,7 +186,7 @@
           </table>
           <div class="empty hidden" id="keys-empty">No keys issued yet. Issue one below.</div>
           <form class="issue" id="key-form">
-            <div><label for="key-app">App slug</label><input id="key-app" placeholder="demo" required list="app-slug-list" /></div>
+            <div><label for="key-app">App slug</label><input id="key-app" placeholder="demo" required list="app-slug-list" spellcheck="false" /></div>
             <div><label for="key-customer">Customer</label>
               <select id="key-customer"><option value="">None</option></select>
             </div>
@@ -256,7 +203,71 @@
         </div>
       </section>
 
-    </main>
+      <!-- ── AUDIT ── -->
+      <section id="view-audit" class="view hidden">
+        <div class="panel">
+          <h2>Audit chain
+            <span class="tag" id="audit-verify-tag">–</span>
+            <span class="row-actions"><button type="button" class="ghost" id="audit-refresh">Refresh</button></span>
+          </h2>
+          <p class="hint" id="audit-hint">HMAC-keyed ledger: editing any historical row breaks verification.</p>
+          <table id="audit-table">
+            <thead><tr><th class="col-hide">Time</th><th>Actor</th><th>Action</th><th>Subject</th><th class="col-hide">Detail</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <div class="empty hidden" id="audit-empty">No entries recorded yet.</div>
+        </div>
+      </section>
+
+      <!-- ── SETTINGS ── -->
+      <section id="view-settings" class="view hidden">
+        <div class="panel">
+          <h2>Account</h2>
+          <div class="cd-body">
+            <div class="cd-col">
+              <h3>Session</h3>
+              <p class="hint">Signed in as <strong id="set-username">–</strong> · 2FA
+                <span class="pill" id="set-totp">–</span></p>
+              <h3>Change password</h3>
+              <form id="pw-form">
+                <div class="field">
+                  <label for="pw-current">Current password</label>
+                  <input id="pw-current" type="password" autocomplete="current-password" required />
+                </div>
+                <div class="field">
+                  <label for="pw-next">New password (min 10 characters)</label>
+                  <input id="pw-next" type="password" autocomplete="new-password" required minlength="10" />
+                </div>
+                <div class="field">
+                  <label for="pw-confirm">Repeat new password</label>
+                  <input id="pw-confirm" type="password" autocomplete="new-password" required minlength="10" />
+                </div>
+                <div class="row-actions"><button type="submit">Update password</button></div>
+                <p class="hint">Rotating the password signs out every other device.</p>
+              </form>
+            </div>
+            <div class="cd-col">
+              <h3>Two-factor authentication</h3>
+              <p class="hint">Time-based one-time passwords (RFC 6238) with your existing authenticator app.</p>
+              <div class="row-actions">
+                <button type="button" id="totp-setup">Set up 2FA</button>
+              </div>
+              <div id="totp-panel" hidden>
+                <p class="hint">Add this to your authenticator app, then enter the 6-digit code:</p>
+                <p><a id="totp-link" href="#"><code id="totp-secret"></code></a></p>
+                <form id="totp-form">
+                  <div class="field">
+                    <label for="totp-code">6-digit code</label>
+                    <input id="totp-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required />
+                  </div>
+                  <div class="row-actions"><button type="submit">Activate 2FA</button></div>
+                </form>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
   </div>
 
   <datalist id="app-slug-list"></datalist>
