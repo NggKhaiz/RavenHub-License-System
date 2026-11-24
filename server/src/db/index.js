@@ -12,6 +12,8 @@ export async function openDb(dbPath) {
     db.exec('PRAGMA journal_mode = WAL');
     db.exec('PRAGMA synchronous = NORMAL');
     db.exec('PRAGMA foreign_keys = ON');
+    db.exec('PRAGMA mmap_size = 268435456'); // 256MB — hot pages stay mapped
+    db.exec('PRAGMA cache_size = -16000');    // 16MB page cache
     return wrapBun(db);
   }
   const init = (await import('better-sqlite3')).default;
@@ -19,6 +21,8 @@ export async function openDb(dbPath) {
   db.pragma('journal_mode = WAL');
   db.pragma('synchronous = NORMAL');
   db.pragma('foreign_keys = ON');
+  db.pragma('mmap_size = 268435456'); // 256MB — hot pages stay mapped
+  db.pragma('cache_size = -16000');    // 16MB page cache
   return wrapNode(db);
 }
 

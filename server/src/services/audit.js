@@ -27,23 +27,63 @@ export function createAuditService(db, { auditKey } = {}) {
   const last = db.prepare('SELECT hash FROM audit ORDER BY id DESC LIMIT 1');
   const listQ = db.prepare('SELECT * FROM audit ORDER BY id DESC LIMIT ?');
 
-  function record(actor, action, subject = '', detail = {}) {
-    // detail: JSON, bounded size, no secrets allowed by convention
-    let d = '{}';
-    try {
-      d = JSON.stringify(detail);
-      if (d.length > 2048) d = JSON.stringify({ truncated: true });
-    } catch { /* keep {} */ }
+  function insertOne(ts, actor, action, subject, detail) {
     const prev = last.get()?.hash || GENESIS;
-    const ts = Date.now();
-    const e = { ts, actor: String(actor).slice(0, 64), action: String(action).slice(0, 64), subject: String(subject).slice(0, 128), detail: d };
+    const e = { ts, actor, action, subject, detail };
     const hash = entryHash(prev, e);
     insert.run(e.ts, e.actor, e.action, e.subject, e.detail, prev, hash);
     return hash;
   }
 
+  function canon(actor, action, subject, detail) {
+    let d = '{}';
+    try {
+      d = JSON.stringify(detail);
+      if (d.length > 2048) d = JSON.stringify({ truncated: true });
+    } catch { /* keep {} */ }
+    return {
+      ts: Date.now(),
+      actor: String(actor).slice(0, 64),
+      action: String(action).slice(0, 64),
+      subject: String(subject).slice(0, 128),
+      detail: d,
+    };
+  }
+
+  // High-volume client validations are deferred (≤2s): one durable write
+  // path for admin/security events, batched WAL traffic for telemetry.
+  // Drain order is FIFO and record()/verify()/recent() always drain first,
+  // so the chain never reorders. A crash loses ≤2s of *client* validation
+  // rows only — admin actions are never queued.
+  /** @type {Array<{ts:number,actor:string,action:string,subject:string,detail:string}>} */
+  const deferred = [];
+  function recordDeferred(actor, action, subject = '', detail = {}) {
+    deferred.push(canon(actor, action, subject, detail));
+    if (deferred.length >= 250) drainDeferred();
+  }
+  function drainDeferred() {
+    if (!deferred.length) return;
+    const batch = deferred.splice(0, deferred.length);
+    try {
+      for (const e of batch) insertOne(e.ts, e.actor, e.action, e.subject, e.detail);
+    } catch (err) {
+      // DB closed (shutdown/test teardown): drop telemetry rows only —
+      // admin actions never enter this queue, so the security trail is safe.
+      if (!/not open|closed/i.test(String(err?.message))) throw err;
+    }
+  }
+  const flusher = setInterval(drainDeferred, 2000);
+  flusher.unref?.();
+
+  function record(actor, action, subject = '', detail = {}) {
+    drainDeferred(); // keep FIFO order across deferred + immediate
+    const c = canon(actor, action, subject, detail);
+    return insertOne(c.ts, c.actor, c.action, c.subject, c.detail);
+  }
+
   /** Verify whole chain — returns {ok, checked, brokenAt?} */
   function verify(limit = 10000) {
+    drainDeferred();
     const rows = db.prepare('SELECT * FROM audit ORDER BY id ASC LIMIT ?').all(limit);
     let prev = GENESIS;
     let i = 0;
@@ -59,8 +99,9 @@ export function createAuditService(db, { auditKey } = {}) {
   }
 
   function recent(limit = 100) {
+    drainDeferred();
     return listQ.all(Math.min(Math.max(1, limit | 0), 500));
   }
 
-  return { record, verify, recent };
+  return { record, recordDeferred, verify, recent, drain: drainDeferred };
 }

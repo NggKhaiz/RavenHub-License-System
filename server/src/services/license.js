@@ -52,6 +52,31 @@ export function createLicenseService({ db, config, audit, identity }) {
   }, 30_000);
   sweeper.unref?.();
 
+  // Validation telemetry (count + last_validated_at) is coalesced: a device
+  // that is already bound only bumps an in-memory counter, flushed every 2s
+  // (and before stats/list reads). Device-slot writes stay synchronous.
+  /** @type {Map<number, {n:number, ts:number}>} */
+  const pendingCounts = new Map();
+  const flushCountsStmt = db.prepare(
+    'UPDATE licenses SET validation_count = validation_count + ?, last_validated_at = ? WHERE id = ?'
+  );
+  function bumpValidation(id, now) {
+    const p = pendingCounts.get(id);
+    if (p) { p.n += 1; p.ts = now; } else pendingCounts.set(id, { n: 1, ts: now });
+  }
+  function flushValidationCounts() {
+    if (!pendingCounts.size) return;
+    const entries = [...pendingCounts];
+    pendingCounts.clear();
+    try {
+      for (const [id, p] of entries) flushCountsStmt.run(p.n, p.ts, id);
+    } catch (err) {
+      if (!/not open|closed/i.test(String(err?.message))) throw err; // shutdown: drop telemetry
+    }
+  }
+  const countFlusher = setInterval(flushValidationCounts, 2000);
+  countFlusher.unref?.();
+
   const q = {
     appBySlug: db.prepare('SELECT * FROM apps WHERE slug = ?'),
     appById: db.prepare('SELECT * FROM apps WHERE id = ?'),
@@ -209,9 +234,14 @@ export function createLicenseService({ db, config, audit, identity }) {
     const ins = q.nonceInsert.run(nonce, now);
     if (Number(ins.changes) === 0) throw new RavenError('NONCE_REUSED', 'nonce already used');
 
-    // 5. bind hwid if new slot
-    if (idx === -1) hwids.push(req.hwid);
-    q.updateLicense.run(lic.status, JSON.stringify(hwids), now, lic.id);
+    // 5. bind hwid if new slot (device-slot write is immediate);
+    //    repeat validations only bump the coalesced counter
+    if (idx === -1) {
+      hwids.push(req.hwid);
+      q.updateLicense.run(lic.status, JSON.stringify(hwids), now, lic.id);
+    } else {
+      bumpValidation(lic.id, now);
+    }
 
     // 6. signed response envelope (per-app key)
     const ttlH = Math.max(1, Math.floor((lic.expires_at - now) / 3600_000));
@@ -222,7 +252,7 @@ export function createLicenseService({ db, config, audit, identity }) {
     const env = pack(app.sign_priv, PURPOSES.LICENSE_RES, payload, keyFingerprint(app.sign_pub));
     const sealed = seal(kS2C, JSON.stringify(env), `FF1|${nonce}|s2c`);
 
-    audit.record('client', 'license.validate', app.slug, { key: req.key.slice(0, 12) + '…' });
+    audit.recordDeferred('client', 'license.validate', app.slug, { key: req.key.slice(0, 12) + '…' });
     return { box: sealed, kid: keyFingerprint(app.sign_pub) };
   }
 
@@ -245,9 +275,13 @@ export function createLicenseService({ db, config, audit, identity }) {
     if (!hwids.includes(hwid) && hwids.length >= lic.max_devices) {
       throw new RavenError('DEVICE_LIMIT', 'device limit reached');
     }
-    if (!hwids.includes(hwid)) hwids.push(hwid);
-    q.updateLicense.run(lic.status, JSON.stringify(hwids), now, lic.id);
-    audit.record('client', 'license.validate-simple', app.slug, { key: key.slice(0, 12) + '…' });
+    if (!hwids.includes(hwid)) {
+      hwids.push(hwid);
+      q.updateLicense.run(lic.status, JSON.stringify(hwids), now, lic.id);
+    } else {
+      bumpValidation(lic.id, now);
+    }
+    audit.recordDeferred('client', 'license.validate-simple', app.slug, { key: key.slice(0, 12) + '…' });
     return {
       valid: true,
       payload: { key, hwid, app: app.slug, exp: lic.expires_at, iat: now, ttlHours: Math.min(168, Math.max(1, Math.floor((lic.expires_at - now) / 3600_000))), v: PROTOCOL_VERSION },
@@ -257,6 +291,7 @@ export function createLicenseService({ db, config, audit, identity }) {
   }
 
   function stats() {
+    flushValidationCounts();
     const now = Date.now();
     return {
       total: q.countLicenses.get().n,
@@ -266,6 +301,7 @@ export function createLicenseService({ db, config, audit, identity }) {
   }
 
   function listLicenses(slug, limit = 200) {
+    flushValidationCounts();
     if (slug) {
       const app = q.appBySlug.get(slug);
       if (!app) throw new RavenError('INVALID_FORMAT', 'unknown app');
