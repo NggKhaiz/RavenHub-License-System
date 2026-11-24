@@ -92,3 +92,17 @@ npm run test:load                         # budget §2.3 (khi đổi server/runt
 - **api()**: exclude `/auth/password` khỏi refresh-retry (401 ở đây = sai current, không phải hết session); pw-form map UNAUTHORIZED → "Current password is incorrect."
 - **Bugs fix trong pass**: handler keys-table change tách đôi listener (syntax) → gộp; `refreshCeo` còn trỏ `$('ceo-fed')` đã xóa → null crash (bỏ block, `fed-table` của loadFedNodes owns); p6 contract → `fed-table`+`view-audit`+`view-settings`.
 - **Gates**: suite **173/172/0/1** · load **✅ ALL BUDGETS** · detect panel **0** · copy-lint **0/0** · surface smoke `/` `/panel` `/api/health` 200, `/password` no-JWT 401.
+
+### Skill system + full redesign + perf pass (task 2026-11-21, "5h extreme")
+- **Skills**: cài8 nguồn user-mandated (superpowers-marketplace→obra/superpowers, low-level-dev-skills150, spf13/go-skills7, cc-skills-golang46, impeccable, ui-ux-pro-max7, vercel-labs/agent-skills9, leonxlnx/taste-skill) → **564 skills** total; namespace `ll- golang- spf13- vercel- uix-`. Persistence: `scripts/install-skills.sh` + `docs/SKILLS.md` + `CLAUDE.md` **commit `9055bb1`** (mọi session mới chạy installer + dùng skill).
+- **Frontend redesign (commit `4d975e3`)** theo impeccable craft-floor + taste house rules + uix tokens3-layer + vercel guidelines:
+  - Landing Persuade: hero một màn + entrance blur/rise (reduced-motion), numbers vào prose proof band (cấm hero-metric strip), **dealt moment = SVG FF1 pipeline + CSS pulses**, features = **spec-sheet ledger** (cấm card-grid), icons authored SVG1.7-stroke, themed selection/caret/scrollbars, focus-visible, text-wrap balance, tabular-nums.
+  - Panel Operate: **sidebar shell**, sticky table headers, pill system, states đầy đủ, mobile top-bar ≤820px; toàn bộ contract id giữ nguyên (28/28 test panel/landing).
+  - Gates: detect **0** (fix hover peach-pair ×2, stat-strip, em-dash ×4) · copy-lint **0/0×2**.
+- **Backend perf (commit `fa32f1b`)** — bench-trước, A/B median×3:
+  - Bench mới `test/bench/http-validate.mjs` (end-to-end HTTP validate thật).
+  - **Kết quả**: seq p50 1.58→1.51ms (−4.5%) · conc8 p50 8.31→7.57 (−9%) · mean 9.71→8.52 (−12%); p95 tail trong noise.
+  - Changes: pragma mmap256MB+cache16MB · hwid đã bind → bỏ write-txn, batch `validation_count`/`last_validated_at` (flush2s + trước stats/list) · **client-audit deferred FIFO** (drain-on-touch trong record/verify/recent; admin action không bao giờ queue; crash mất ≤2s telemetry client) · flusher try/catch closed-DB (fix flaky p6).
+  - Go/Rust: **toolchain không có** (network allowlist chặn tải) → ở lại Node, tôn trọng rule "chỉ ship bench-winners". Ứng viên tiếp: async ECDSA sign cho conc-tail.
+- **Guidelines review**: thêm deep-link URL state (`?view=`, `?app=`, popstate) theo vercel web-guidelines (URL reflects state).
+- **Gates cuối**: suite **173/172/0/1** · load **✅ RSS117.1/120** · detect0 · copy-lint0/0 · hotpath giữ (Node, máy shared noise).

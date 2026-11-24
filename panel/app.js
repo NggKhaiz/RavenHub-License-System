@@ -106,7 +106,7 @@ function showApp(user) {
   $('who-user').textContent = user;
 }
 
-function switchView(name) {
+function switchView(name, { fromUrl = false } = {}) {
   view = name;
   for (const sec of document.querySelectorAll('.view')) {
     sec.classList.toggle('hidden', sec.id !== `view-${name}`);
@@ -116,6 +116,12 @@ function switchView(name) {
     btn.classList.toggle('active', active);
     if (active) btn.setAttribute('aria-current', 'page');
     else btn.removeAttribute('aria-current');
+  }
+  // URL reflects state (deep-linkable views — web guidelines)
+  if (!fromUrl) {
+    const url = new URL(window.location.href);
+    url.searchParams.set('view', name);
+    history.replaceState(null, '', url);
   }
   if (name === 'customers') loadCustomers();
   if (name === 'dashboard') { refreshCeo(); loadFedNodes(); }
@@ -341,7 +347,7 @@ async function loadApps() {
     const keepApp = $('keys-app').value;
     $('keys-app').innerHTML = '<option value="">All apps</option>' +
       apps.apps.map((a) => `<option value="${esc(a.slug)}">${esc(a.slug)}</option>`).join('');
-    $('keys-app').value = keepApp;
+    $('keys-app').value = keepApp || new URLSearchParams(window.location.search).get('app') || '';
     const rows = apps.apps.map((a) => `<tr>
       <td>${esc(a.slug)}</td><td class="plain">${esc(a.name)}</td>
       <td class="col-hide">${esc(a.key_prefix)}</td>
@@ -402,7 +408,13 @@ async function loadKeys() {
   } catch (err) { if (err.code !== 'UNAUTHORIZED') console.error(err); }
 }
 
-$('keys-app').addEventListener('change', () => loadKeys());
+$('keys-app').addEventListener('change', () => {
+  const url = new URL(window.location.href);
+  const v = $('keys-app').value;
+  if (v) url.searchParams.set('app', v); else url.searchParams.delete('app');
+  history.replaceState(null, '', url);
+  loadKeys();
+});
 
 $('keys-table').addEventListener('change', async (e) => {
   const st = e.target.closest('select[data-key-status]');
@@ -582,6 +594,18 @@ async function refreshAll() {
 }
 
 // ── login / boot ────────────────────────────────────────────────
+const VALID_VIEWS = new Set(['dashboard', 'customers', 'apps', 'keys', 'audit', 'settings']);
+function bootFromUrl() {
+  const params = new URLSearchParams(window.location.search);
+  const v = params.get('view');
+  const app = params.get('app');
+  if (app) $('keys-app').value = app; // options fill after loadApps; keep value attempt
+  switchView(VALID_VIEWS.has(v) ? v : 'dashboard', { fromUrl: true });
+}
+window.addEventListener('popstate', () => {
+  if (token && !$('app-view').classList.contains('hidden')) bootFromUrl();
+});
+
 $('login-form').addEventListener('submit', (e) => {
   e.preventDefault();
   withBusy($('login-btn'), async () => {
@@ -595,7 +619,7 @@ $('login-form').addEventListener('submit', (e) => {
       const data = await api('POST', '/auth/login', body);
       token = data.token;
       showApp(data.username);
-      switchView('dashboard');
+      bootFromUrl();
       await refreshAll();
     } catch (err) {
       if (err.code === 'TOTP_REQUIRED') {
@@ -620,7 +644,7 @@ $('setup-btn').addEventListener('click', () => {
       });
       token = data.token;
       showApp(data.username);
-      switchView('dashboard');
+      bootFromUrl();
       await refreshAll();
       toast('Admin account created. Welcome to FoxForge.');
     } catch (err) {
@@ -643,7 +667,7 @@ $('logout-btn').addEventListener('click', async () => {
       token = (await r.json()).token;
       const me = await api('GET', '/auth/me');
       showApp(me.username);
-      switchView('dashboard');
+      bootFromUrl();
       await refreshAll();
       return;
     }
