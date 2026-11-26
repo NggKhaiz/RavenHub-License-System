@@ -18,7 +18,7 @@ async function main() {
   const server = app.listen(config.port, config.host, () => {
     console.log(`[foxforge] v1.0.0 · ${config.mode} · ${RUNTIME}`);
     console.log(`[foxforge] listening on http://${config.host}:${config.port}`);
-    console.log(`[foxforge] landing → /  ·  panel → /panel/  ·  health → /api/health`);
+    console.log(`[foxforge] landing → /  ·  docs → /docs/  ·  panel → /panel/  ·  health → /api/health`);
     console.log(`[foxforge] db → ${config.dbPath}`);
   });
 
