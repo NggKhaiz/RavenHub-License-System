@@ -57,6 +57,7 @@ describe('public landing at /', () => {
     const html = await (await fetch(`${base}/`)).text();
     assert.match(html, /<meta name="description" content="[^"]{40,}"/);
     assert.match(html, /<meta property="og:title"/);
+    assert.match(html, /<meta property="og:image" content="\/panel\/assets\/og-foxforge.png"/);
     assert.match(html, /<title>[^<]*FOXFORGE[^<]*<\/title>/);
     for (const leak of ['/server/src', 'foxforge.db', '.ffmaster', 'DATA_DIR', 'process.env']) {
       assert.ok(!html.includes(leak), `landing must not mention ${leak}`);

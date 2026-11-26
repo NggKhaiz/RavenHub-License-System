@@ -106,3 +106,10 @@ npm run test:load                         # budget §2.3 (khi đổi server/runt
   - Go/Rust: **toolchain không có** (network allowlist chặn tải) → ở lại Node, tôn trọng rule "chỉ ship bench-winners". Ứng viên tiếp: async ECDSA sign cho conc-tail.
 - **Guidelines review**: thêm deep-link URL state (`?view=`, `?app=`, popstate) theo vercel web-guidelines (URL reflects state).
 - **Gates cuối**: suite **173/172/0/1** · load **✅ RSS117.1/120** · detect0 · copy-lint0/0 · hotpath giữ (Node, máy shared noise).
+
+### Completion pass: docs site + og:image + bench-refused async sign (2026-11-21)
+- **Docs `/docs` (Read mode, TDD)**: `test/integration/docs.test.js` (5 tests RED→GREEN): sticky TOC + article (protocol FF1, API reference validate/auth/keys/CRM/federation, error codes, SDK, security), zero-JS, CSP `style-src self` (middleware giờ cover `/docs`), không leak internals, `/docs/` trailing slash. Route: `express.static(docs-site/, index)`. Landing nav/footer link Docs.
+- **Gates learnings**: (1) impeccable `flat-type-hierarchy` **match selector theo tree** — `main h1` fail nếu h1 nằm trong main nhưng parser không handle descendant → dùng bare `h1{}` (`.toc h2` vẫn override bằng specificity); (2) detect resolve css qua href — `/docs/docs.css` không map về `docs-site/` → href tương đối `docs.css` (trùng URL đúng); (3) copy-lint stat-strip bắt cột HTTP số trần trong bảng → gộp cell text-node đơn `CODE (HTTP NNN)`; (4) hover peach-pair lần3 → `a:hover` không set color.
+- **og:image**: `panel/assets/og-foxforge.png` (generate, fox+shield+key vector, no text) + meta og:image/summary_large_image trên landing & docs; test assert.
+- **Async ECDSA: BENCH TỪ CHỐI** — micro-bench `sign` sync47.9µs vs promisified async52.5µs effective (conc8) → không refactor (luật ship-bench-winners). Zig: `python3 -m ziglang` không cài → bỏ.
+- **Gates cuối**: suite **178/177/0/1** · copy-lint **0/0×3** · detect **0** · load **✅**.

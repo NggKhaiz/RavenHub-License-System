@@ -16,7 +16,8 @@ export function securityHeaders(req, res, next) {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Pragma', 'no-cache');
   }
-  if (req.path.startsWith('/panel') || req.path === '/' || req.path === '/login') {
+  if (req.path.startsWith('/panel') || req.path.startsWith('/docs')
+      || req.path === '/' || req.path === '/login') {
     res.setHeader(
       'Content-Security-Policy',
       "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"

@@ -97,6 +97,9 @@ export async function createApp(config) {
   const siteDir = path.join(config.root, 'site');
   app.use('/site', express.static(siteDir, { index: false, etag: true, maxAge: '5m' }));
   app.get('/', (req, res) => res.sendFile(path.join(siteDir, 'index.html')));
+  // public docs (Read mode — API reference, error codes, security model)
+  const docsDir = path.join(config.root, 'docs-site');
+  app.use('/docs', express.static(docsDir, { index: 'index.html', etag: true, maxAge: '5m' }));
 
   app.use(notFound);
   app.use(errorHandler);
