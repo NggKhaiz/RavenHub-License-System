@@ -16,7 +16,8 @@
     "test:unit": "node --test test/unit/*.test.js",
     "test:pen": "node --test test/integration/p2.test.js test/integration/harden.test.js",
     "test:load": "node test/load/index.js",
-    "bench": "node test/bench/hotpath.mjs && bun test/bench/hotpath.mjs"
+    "bench": "node test/bench/hotpath.mjs && bun test/bench/hotpath.mjs",
+    "docs:build": "mkdocs build --clean && node scripts/docs-postbuild.mjs"
   },
   "dependencies": {
     "better-sqlite3": "9.6.0",

@@ -37,3 +37,6 @@ coverage/
 # third-party skill clones + local skill install sources
 .skills/
 .claude/
+
+# third-party source maps from the mkdocs build (served docs need no maps)
+docs-build/**/*.map
