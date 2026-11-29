@@ -38,5 +38,5 @@ coverage/
 .skills/
 .claude/
 
-# third-party source maps from the mkdocs build (served docs need no maps)
-docs-build/**/*.map
+# starlight/astro build caches (docs-site/)
+.astro/

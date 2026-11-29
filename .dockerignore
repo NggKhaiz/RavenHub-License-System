@@ -14,6 +14,7 @@ data/
 # not part of the runtime surface
 test/
 docs/
+docs-site/
 legacy/
 infra/
 *.md

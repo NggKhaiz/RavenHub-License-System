@@ -1,0 +1,80 @@
+/*
+ * FOXFORGE Docs — Catppuccin Mocha palette on Starlight 0.43.
+ * Brand: peach #fab387 / mauve #cba6f7 / base #1e1e2e (panel + site).
+ * Dark is Starlight's default; light theme is pinned to the same Mocha
+ * values so the brand never flips. System font stack only, no webfonts.
+ */
+
+:root,
+:root[data-theme='light'],
+:root[data-theme='light'] ::backdrop {
+  color-scheme: dark;
+
+  /* grayscale ramp: black(bg) … gray-1(near-white) → Mocha surfaces/text */
+  --sl-color-black: #1e1e2e; /* base — page background */
+  --sl-color-gray-6: #181825; /* mantle — nav / sidebar */
+  --sl-color-gray-5: #313244; /* surface0 — inline code bg */
+  --sl-color-gray-4: #45475a; /* surface1 — subtle fills */
+  --sl-color-gray-3: #6c7086; /* overlay0 — muted text */
+  --sl-color-gray-2: #cdd6f4; /* text */
+  --sl-color-gray-1: #bac2de; /* subtext1 */
+  --sl-color-white: #ffffff;
+
+  /* accent = peach */
+  --sl-color-accent: #fab387;
+  --sl-color-accent-high: #fab387;
+  --sl-color-accent-low: #3f3229; /* warm dark tint for accent backgrounds */
+
+  --sl-color-text: #cdd6f4;
+  --sl-color-text-accent: #fab387;
+  --sl-color-text-invert: #1e1e2e;
+
+  --sl-color-bg: #1e1e2e;
+  --sl-color-bg-nav: #181825;
+  --sl-color-bg-sidebar: #181825;
+  --sl-color-bg-inline-code: #313244;
+  --sl-color-bg-accent: #fab387;
+
+  --sl-color-hairline: #313244;
+  --sl-color-hairline-light: #45475a;
+  --sl-color-hairline-shade: #11111b;
+
+  /* semantic (asides, badges, kbd) */
+  --sl-color-orange-high: #fab387;
+  --sl-color-orange: #fab387;
+  --sl-color-orange-low: #453526;
+  --sl-color-green-high: #a6e3a1;
+  --sl-color-green: #a6e3a1;
+  --sl-color-green-low: #273b2c;
+  --sl-color-blue-high: #89b4fa;
+  --sl-color-blue: #89b4fa;
+  --sl-color-blue-low: #233246;
+  --sl-color-purple-high: #cba6f7;
+  --sl-color-purple: #cba6f7;
+  --sl-color-purple-low: #342f4a;
+  --sl-color-red-high: #f38ba8;
+  --sl-color-red: #f38ba8;
+  --sl-color-red-low: #472b35;
+}
+
+/* accent hairline/focus ring: peach, visible on base */
+:root {
+  --sl-color-backdrop-overlay: hsla(240, 20%, 8%, 0.66);
+}
+
+/* mobile TOC dropdown: inset children from the panel edge
+   (Starlight ships it flush — detect: cramped-padding) */
+div.dropdown[class] {
+  padding: 0.5rem;
+}
+
+/* tabular numerals for cost/latency tables (craft rule) */
+table {
+  font-variant-numeric: tabular-nums;
+}
+
+/* balanced headings, no orphan words */
+h2,
+h3 {
+  text-wrap: balance;
+}

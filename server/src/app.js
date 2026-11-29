@@ -97,10 +97,13 @@ export async function createApp(config) {
   const siteDir = path.join(config.root, 'site');
   app.use('/site', express.static(siteDir, { index: false, etag: true, maxAge: '5m' }));
   app.get('/', (req, res) => res.sendFile(path.join(siteDir, 'index.html')));
-  // public docs: MkDocs Material build (site-docs/ source, docs-build/ output
-  // — run `npm run docs:build` after editing markdown)
-  const docsDir = path.join(config.root, 'docs-build');
-  app.use('/docs', express.static(docsDir, { index: 'index.html', etag: true, maxAge: '5m' }));
+  // public docs live on GitHub Pages (Starlight, source docs-site/).
+  // /docs and its subpaths 302 to the Pages URL, preserving the subpath.
+  const DOCS_BASE = 'https://nggkhaiz.github.io/RavenHub-License-System';
+  app.use('/docs', (req, res) => {
+    const rest = req.originalUrl.replace(/^\/docs/, '') || '/';
+    res.redirect(302, DOCS_BASE + (rest.startsWith('/') ? rest : `/${rest}`));
+  });
 
   app.use(notFound);
   app.use(errorHandler);
