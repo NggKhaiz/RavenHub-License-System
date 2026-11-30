@@ -17,6 +17,7 @@ Dịch vụ **một người vận hành** (self-host, free forever): developer 
 
 📄 Kế hoạch & bằng chứng benchmark: [`docs/REBUILD-PLAN.md`](docs/REBUILD-PLAN.md)
 🔐 Threat model + 12 lớp hardening: [`SECURITY.md`](SECURITY.md)
+📘 Docs (Starlight → GitHub Pages): `https://nggkhaiz.github.io/RavenHub-License-System/` · trong app: `/docs/`
 
 ## Trạng thái — P0 → P7 hoàn tất
 
