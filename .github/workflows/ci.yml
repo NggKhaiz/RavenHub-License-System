@@ -27,7 +27,19 @@ jobs:
       - name: Install
         run: npm ci --no-audit --no-fund
       - name: Test suite
-        run: npm test
+        run: |
+          set -o pipefail
+          npm test 2>&1 | tee test-out.log || {
+            {
+              echo "### Test failures — tail of TAP output"
+              echo '```'
+              grep -E "^not ok|# fail|# cancelled|AssertionError|Error \[" test-out.log | head -60
+              echo "..."
+              tail -80 test-out.log
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          }
 
   docs:
     runs-on: ubuntu-latest
