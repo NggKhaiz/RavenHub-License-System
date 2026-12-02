@@ -182,3 +182,12 @@ npm run test:load                         # budget §2.3 (khi đổi server/runt
 - **Fix**: walk right→left skip private hops (rightmost PUBLIC = client thật; forged nằm bên trái không tới) + fallback all-private → rightmost hop + render.yaml env.
 - **RED→GREEN**: `phase1g.test.js` 6 test → 4 RED → fix → 6/6 GREEN.
 - **PHASE 1 TỔNG KẾT**: 7 sub-phase (1a–1g) · **16 bug logic fix** (BUG-003..022, bỏ 011 theoretical) · suite **179 → 209 tests** (0 fail, 1 skip) · CI xanh mỗi phase · BUGS-LOG 22 entries VERIFIED.
+
+### Deploy to Render — Blueprint 1-click (2026-12-02)
+- **Blocker bắt được nhờ check kỹ**: engines (`fengari`/`esbuild`/`javascript-obfuscator`/`bytenode`) nằm trong **devDependencies** nhưng build worker load lúc RUNTIME → Render `npm ci --omit=dev` = feature Build chết production trong khi local test (full install) vẫn xanh. **Fix**: chuyển 4 gói sang `dependencies` + regen lockfile.
+- **`render.yaml` hoàn thiện**: `region: singapore` (VN latency) · `buildCommand: npm ci --omit=dev` (reproducible) · `TRUST_PROXY=1` · disk block **commented** cho paid upgrade với mount `/opt/render/project/src/data` (TRÙNG dataDir mặc định `./data/foxforge.db` + secrets + audit — Render cấm mount root `src`, chỉ sub-dir) · sửa comment cũ sai `/app/data` (đó là Docker path).
+- **`.nvmrc` = 22** (khớp runtime đã test, prebuilt better-sqlite3 guarantee).
+- **Test contract**: `test/integration/deploy.test.js` 5 test (scan runtime imports ⊆ dependencies · lock dev:false · render.yaml fields · .nvmrc · lock sync) — RED4 → GREEN 5/5.
+- **Production smoke local PASS**: NODE_ENV=production fresh dir → boot log ✓ · health200 ✓ · landing/panel200 ✓ · docs302 → Pages ✓ · bootstrap200 ✓ · auto-seal `.ffmaster`+`secrets.json` mode600 ✓.
+- **docs/DEPLOY.md**: checklist → Blueprint steps → first boot → post-deploy verify → **bảng rủi ro free plan (ephemeral = factory reset mỗi redeploy, spin-down15',750h)** → nâng cấp starter+disk → auto-deploy theo main → troubleshooting → smoke script.
+- **Gates**: suite **214/213pass/0fail/1skip** (+5) · detect 0.
