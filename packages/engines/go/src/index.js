@@ -144,8 +144,6 @@ func ffOnline(key, hwid string) bool {
 	v, ok := out["valid"].(bool)
 	return ok && v
 }
-	return out.Valid
-}
 
 func init() {
 	key := os.Getenv("FOXFORGE_LICENSE_KEY")
