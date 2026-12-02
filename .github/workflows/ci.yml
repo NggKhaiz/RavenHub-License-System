@@ -30,14 +30,14 @@ jobs:
         run: |
           set -o pipefail
           npm test 2>&1 | tee test-out.log || {
-            {
-              echo "### Test failures — tail of TAP output"
-              echo '```'
-              grep -E "^not ok|# fail|# cancelled|AssertionError|Error \[" test-out.log | head -60
-              echo "..."
-              tail -80 test-out.log
-              echo '```'
-            } >> "$GITHUB_STEP_SUMMARY"
+            N=$(grep -cE '^\s*not ok' test-out.log || true)
+            echo "::error title=Test suite failed::${N} failing test(s) — details below"
+            grep -E '^\s*not ok' test-out.log | head -25 | while IFS= read -r l; do
+              echo "::error::$l"
+            done
+            grep -m4 -A8 'AssertionError\|Error \[' test-out.log | head -40 | while IFS= read -r l; do
+              echo "::error::$l"
+            done
             exit 1
           }
 
