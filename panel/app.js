@@ -26,6 +26,7 @@ const ERROR_COPY = {
   INVALID_ARGUMENT: 'One of the fields has an invalid value.',
   INTERNAL: 'Server error — try again.',
   TOTP_INVALID: 'That 2FA code is wrong or expired. Check your authenticator app.',
+  PAYLOAD_TOO_LARGE: 'That backup file is too large to restore.',
 };
 
 function friendlyError(err) {
@@ -586,6 +587,60 @@ $('totp-form').addEventListener('submit', (e) => {
       toast('Two-factor authentication is on.');
       $('totp-code').value = '';
       await loadSettings();
+    } catch (err) { toast(friendlyError(err), true); }
+  });
+});
+
+// ── backup / restore (free-plan survival) ─────────────────────────
+$('backup-dl').addEventListener('click', () => withBusy($('backup-dl'), async () => {
+  try {
+    const res = await fetch(API + '/backup', {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw Object.assign(new Error(data.error || `HTTP_${res.status}`),
+        { code: data.error || `HTTP_${res.status}` });
+    }
+    const blob = await res.blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `foxforge-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    toast('Backup downloaded — keep it safe before every deploy.');
+  } catch (err) { toast(friendlyError(err), true); }
+}));
+
+$('backup-pick').addEventListener('click', () => $('backup-file').click());
+$('backup-file').addEventListener('change', () => {
+  const file = $('backup-file').files?.[0];
+  $('backup-file').value = '';
+  if (!file) return;
+  const ok = confirm(
+    'Restore replaces ALL data (keys, licenses, customers, audit history) ' +
+    'and restarts the server. This session will end. Continue?');
+  if (!ok) return;
+  withBusy($('backup-pick'), async () => {
+    try {
+      let bundle;
+      try { bundle = JSON.parse(await file.text()); }
+      catch { throw Object.assign(new Error('INVALID_FORMAT'), { code: 'INVALID_FORMAT' }); }
+      const res = await fetch(API + '/restore', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ bundle }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw Object.assign(new Error(data.error || `HTTP_${res.status}`),
+          { code: data.error || `HTTP_${res.status}` });
+      }
+      toast('Restored — the server is restarting on the restored data…');
+      setTimeout(() => location.reload(), 2000);
     } catch (err) { toast(friendlyError(err), true); }
   });
 });

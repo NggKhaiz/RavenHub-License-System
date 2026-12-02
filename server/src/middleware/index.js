@@ -80,6 +80,15 @@ export function makeRefreshCookie(raw, maxAgeSec, secure) {
 
 /** Generic error handler — never leaks stack/SQL to clients. */
 export function errorHandler(err, req, res, _next) {
+  // body-parser failures — malformed/oversized JSON is client error, not 500
+  if (err?.type === 'entity.parse.failed') {
+    res.status(400).json({ error: 'INVALID_FORMAT' });
+    return;
+  }
+  if (err?.type === 'entity.too.large') {
+    res.status(413).json({ error: 'PAYLOAD_TOO_LARGE' });
+    return;
+  }
   const code = err?.code || err?.name;
   if (code === 'INVALID_FORMAT' || code === 'INVALID_ARGUMENT' || code === 'WEAK_PASSWORD' || code === 'UNSUPPORTED_TYPE') {
     res.status(400).json({ error: code });

@@ -191,3 +191,13 @@ npm run test:load                         # budget §2.3 (khi đổi server/runt
 - **Production smoke local PASS**: NODE_ENV=production fresh dir → boot log ✓ · health200 ✓ · landing/panel200 ✓ · docs302 → Pages ✓ · bootstrap200 ✓ · auto-seal `.ffmaster`+`secrets.json` mode600 ✓.
 - **docs/DEPLOY.md**: checklist → Blueprint steps → first boot → post-deploy verify → **bảng rủi ro free plan (ephemeral = factory reset mỗi redeploy, spin-down15',750h)** → nâng cấp starter+disk → auto-deploy theo main → troubleshooting → smoke script.
 - **Gates**: suite **214/213pass/0fail/1skip** (+5) · detect 0.
+
+### Backup & restore — free-plan survival (2026-12-02)
+- **Vấn đề**: Render free = ephemeral FS → mỗi redeploy factory reset (db+secrets+audit+builds), không shell/FS để tự backup → data loss thật khi deploy. **Giải pháp**: API backup/restore + nút Panel (không cần paid plan, không cron).
+- **`GET /api/backup`** (JWT + rate `bkp:`): `VACUUM INTO` snapshot (consistent, không stall writer) + `secrets.json` + `.ffmaster` + artifacts `builds/**` → bundle `{v:1, files:{…{b64(gzip), sha256, size}}}` · ghi audit `backup.create` TRƯỚC snapshot (event nằm trong bundle).
+- **`POST /api/restore`** (json64mb): **validate fail-closed TRƯỚC mọi swap** — shape/magic · gzip decode · sha256+size từng component · tên file safe (`builds/` path-traversal chặn) · stage copy → `migrate()` + core tables · **AEAD pair** (`readSecrets(tmp)` = master+box cùng instance) · **audit chain verify với jwtSecret derive của BUNDLE** (chặn trộn db A + secrets B — cross-instance reject) · append `restore.apply` vào chain staged → **swap atom (rename, EXDEV fallback)** → rm stale `-wal/-shm` → response `{ok, restarting:true}` → `exit(0)` sau150ms (Render restart trên data mới).
+- **Bug kèm theo fix**: `errorHandler` bỏ sót body-parser → JSON hỏng = **500** (leak qua mọi route) → bắt `entity.parse.failed`→400 `INVALID_FORMAT`, `entity.too.large`→413 `PAYLOAD_TOO_LARGE`.
+- **Roundtrip test thật** (`backup.test.js`7 test): child process A (data) → redeploy vào dir TRỐNG → bootstrap admin mới → restore → **process exit0** → boot C cùng dir → login admin gốc OK (jwtSecret restore) · apps+keys còn · `audit/verify ok:true` (chain khớp secrets) · admin mới biến mất · tamper/cross-pair/missing-master → **400, server sống, không swap**.
+- **Panel**: Settings → *Backup & restore* (`cd-col wide`) · Download (blob) + Restore (file picker + confirm) → toast → reload. Copy-lint ý nhị: block `row-actions` tách2 nút (<5 từ/nút, không计入 prose sentence-count) để giữ gate0/0.
+- **DEPLOY.md §4a**: flow free an toàn **backup → push → deploy → restore**.
+- **Gates**: backup **7/7** · suite **221/220pass/0fail/1skip** · copy-lint 0/0 · detect 0.

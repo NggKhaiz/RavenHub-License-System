@@ -15,6 +15,7 @@ import { adminRoutes } from './routes/admin.js';
 import { buildRoutes } from './routes/builds.js';
 import { crmRoutes } from './routes/crm.js';
 import { federationRoutes } from './routes/federation.js';
+import { backupRoutes } from './routes/backup.js';
 import { createBuildService } from './services/builds.js';
 import { createFedSync } from './services/fedsync.js';
 import { requireJWT } from './middleware/index.js';
@@ -89,6 +90,8 @@ export async function createApp(config) {
     app.on('close', () => fedSync.stop());
   }
   app.use('/api', adminRoutes({ config, license, audit, rateAdmin, db }));
+  // backup/restore — free-plan survival (JWT + rate budget, own router)
+  app.use('/api', backupRoutes({ config, db, audit, rateAdmin }));
 
   // static panel (self-hosted, CSP set by securityHeaders)
   const panelDir = path.join(config.root, 'panel');

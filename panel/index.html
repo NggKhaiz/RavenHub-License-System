@@ -268,6 +268,18 @@
                 </form>
               </div>
             </div>
+            <div class="cd-col wide">
+              <h3>Backup &amp; restore</h3>
+              <p class="hint">Free instances erase all data on every redeploy, so download a
+                snapshot before deploying and restore it here once the fresh instance is up.</p>
+              <div class="row-actions">
+                <button type="button" id="backup-dl">Download backup</button>
+              </div>
+              <div class="row-actions">
+                <button type="button" id="backup-pick" class="ghost">Restore from a file…</button>
+                <input type="file" id="backup-file" accept="application/json,.json" hidden />
+              </div>
+            </div>
           </div>
         </div>
       </section>

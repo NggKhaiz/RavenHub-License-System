@@ -60,12 +60,37 @@ curl -sI https://foxforge.onrender.com/docs | head -1     # → 302 (GitHub Page
 | Hạng mục | Thực tế |
 |---|---|
 | **Disk** | Free **không gắn được disk** (Render yêu cầu plan paid) |
-| **Filesystem** | **Ephemeral** — mỗi **redeploy = factory reset**: SQLite (apps/keys/licenses/customers), `secrets.json`, audit chain, sessions, artifacts **mất hết** |
+| **Filesystem** | **Ephemeral** — mỗi **redeploy = factory reset**: SQLite, `secrets.json`, audit chain, sessions, artifacts **mất hết** |
 | **Spin-down** | Idle 15 phút → tắt; request đầu tiên wake lại (~30-60s) |
 | **Giờ chạy** | ~750 giờ/tháng (miễn phí) |
-| **Backup** | Không có shell/FS truy cập → **không tự backup được** trên free |
+| **Backup** | **Không có shell/FS** → dùng **Backup & restore API** (mục 4a) |
 
-⇒ Free phù hợp **demo/dev**. Production thật: xem mục 5.
+### 4a. Backup & restore trên free (bắt buộc trước MỖI redeploy)
+
+Panel → **Settings → Backup & restore** (hoặc API trực tiếp):
+
+```bash
+# TRƯỚC khi deploy (instance cũ còn dữ liệu):
+curl -H "Authorization: Bearer $TOKEN" \
+  https://foxforge.onrender.com/api/backup -o backup.json
+
+# SAU khi deploy xong (instance mới trống) — cần JWT mới (bootstrap/login):
+curl -X POST -H "Content-Type: application/json" -H "Authorization: Bearer $TOKEN2" \
+  -d "{\"bundle\": $(cat backup.json)}" \
+  https://foxforge.onrender.com/api/restore
+# → {"ok":true,"restarting":true} · server tự exit · Render restart
+#   → dữ liệu cũ trở lại toàn bộ (admin, keys, licenses, audit chain)
+```
+
+- Bundle = `db` (gzip+sha256) + `secrets.json` + `.ffmaster` + artifacts —
+  **đủ** để dựng lại toàn instance (audit key derive từ jwtSecret)
+- Restore **validate tất cả** trước khi swap (checksum · AEAD pair ·
+  schema · audit chain ↔ secrets) — bundle hỏng → 400, KHÔNG đụng dữ
+  liệu hiện tại, KHÔNG restart
+-Thất bại hoàn toàn fail-closed; thành công mới exit để Render boot lại
+
+⇒ Flow free an toàn: **backup → push → deploy → restore**. Muốn bỏ
+thao tác tay: xem mục 5 (paid + disk).
 
 ## 5. Nâng cấp production (persist data)
 

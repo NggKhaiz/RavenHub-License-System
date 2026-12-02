@@ -134,12 +134,13 @@ Mọi phase kết thúc bằng **BUG SWEEP** trước khi sang phase sau:
 
 ## Phase 6 — OPS & LONGEVITY (0đ, bền vững)
 
-- **Backup/restore**: script `sqlite .backup` + seal secrets (cron Render / hook), drill restore trên DB sạch → document [`OPERATIONS.md`](OPERATIONS.md).
+- **Backup/restore** ✅ **(2026-12-02)**: `GET /api/backup` (VACUUM INTO + sealed secrets + artifacts → bundle gzip+sha256) · `POST /api/restore` (validate fail-closed → atomic swap → exit cho Render restart) · nút **Settings → Backup & restore** · roundtrip drill child-process pass (7/7) · flow `backup → push → deploy → restore` trong [`DEPLOY.md`](DEPLOY.md) §4a. *(Cron/script shell như kế hoạch gốc KHÔNG khả thi trên free — không có shell; API thay thế.)*
+- **Backup/ops docs**: [`OPERATIONS.md`](OPERATIONS.md) — còn lại (runbook monitor + incident).
 - Monitoring: UptimeRobot free ping `/api/health` + alert RSS; `GET /api/stats` làm dashboard nhẹ.
 - Release engineering: `CHANGELOG.md` per tag · CI on tag (test + docs) · Docker image build test (không push registry trả phí).
-- Render free-tier: xác nhận disk persistence (data/ không mất khi redeploy) + runbook redeploy.
+- ~~Render free-tier: xác nhận disk persistence~~ → **đã xác nhận free KHÔNG có disk** (mất data mỗi redeploy) → dùng backup/restore ở trên; upgrade chỉ khi cần disk thật.
 
-**Exit:** `OPERATIONS.md` + backup drill pass · runbook test thực tế.
+**Exit:** `OPERATIONS.md` + backup drill pass ✅ (drill = roundtrip test) · runbook test thực tế (monitor + release — còn lại).
 
 ---
 
