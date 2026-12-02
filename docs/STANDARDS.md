@@ -149,3 +149,9 @@ npm run test:load                         # budget §2.3 (khi đổi server/runt
 - **RED→GREEN**: `test/integration/phase1b.test.js` 5 repro viết trước → 5/5 RED → fix → 5/5 GREEN.
 - **Gates**: suite **194/193pass/0fail/1skip** (+5) · detect 0 · copy-lint 0/0.
 - **Loại BUG-011**: bootstrap race không thể xảy ra (handler sync nguyên tử) — đừng fix theoretical.
+
+### Phase 1c — CRM cents sweep: 3 bug fix (2026-12-02)
+- **Bug**: BUG-013 money type coercion (`true`→1cent, `'5000'`→5000) · BUG-014 `{status:''}` silent reset→lead · BUG-015 missing `customerId` = silent unlink.
+- **Đã verify KHÔNG bug**: integer-cents discipline (SUM integer ✓), FK cascade deals + PRAGMA ON ✓, `licenses.customer_id` là migrated bare column nhưng deleteCustomer unlink trước (explicit discipline) ✓, whitelist patch + prepared statements ✓, issueKey customerId validate ✓.
+- **RED→GREEN**: `test/integration/phase1c.test.js` 3 repro → 3/3 RED → fix → 3/3 GREEN; crm cũ 9/9.
+- **Gates**: suite **197/196pass/0fail/1skip** (+3).

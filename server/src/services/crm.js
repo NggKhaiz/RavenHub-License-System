@@ -52,11 +52,11 @@ function parseId(v) {
   return n;
 }
 function cleanAmount(v) {
-  const n = Number(v);
-  if (!Number.isInteger(n) || n < 0 || n > MAX_MONEY_CENTS) {
+  // strict: JSON numbers only — booleans/strings must not coerce into money
+  if (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v > MAX_MONEY_CENTS) {
     throw new RavenError('INVALID_ARGUMENT', 'amountCents integer 0..max');
   }
-  return n;
+  return v;
 }
 function cleanTitle(v) {
   const s = String(v ?? '').trim();
@@ -157,7 +157,10 @@ export function createCrmService(db, audit) {
     if ('name' in patch) { fields.push('name'); values.push(cleanName(patch.name)); }
     if ('email' in patch) { fields.push('email'); values.push(cleanEmail(patch.email)); }
     if ('company' in patch) { fields.push('company'); values.push(cleanCompany(patch.company)); }
-    if ('status' in patch) { fields.push('status'); values.push(cleanStatus(patch.status, CUSTOMER_STATUS, 'lead')); }
+    // empty status = field absent (no-op) — never a silent reset to 'lead'
+    if ('status' in patch && patch.status !== '' && patch.status !== null && patch.status !== undefined) {
+      fields.push('status'); values.push(cleanStatus(patch.status, CUSTOMER_STATUS, 'lead'));
+    }
     if ('notes' in patch) { fields.push('notes'); values.push(cleanNotes(patch.notes)); }
     for (const k of Object.keys(patch)) {
       if (!allowed.includes(k)) { /* dropped by design */ }
@@ -216,7 +219,11 @@ export function createCrmService(db, audit) {
   function linkKeyToCustomer(keyIdRaw, customerIdRaw) {
     const keyId = parseId(keyIdRaw);
     if (!q.keyById.get(keyId)) throw new RavenError('NOT_FOUND', 'key');
-    if (customerIdRaw === null || customerIdRaw === undefined) {
+    // missing field ≠ explicit null — a bare {} must never silently unlink
+    if (customerIdRaw === undefined) {
+      throw new RavenError('INVALID_ARGUMENT', 'customerId required (null to unlink)');
+    }
+    if (customerIdRaw === null) {
       q.linkKey.run(null, keyId);
       audit.record('admin', 'key.customer', String(keyId), { customerId: null });
       return { ok: true, customerId: null };

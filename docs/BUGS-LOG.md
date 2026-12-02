@@ -100,5 +100,26 @@
 
 > BUG-011 (bootstrap race → unique violation) bị LOẠI: handler bootstrap sync toàn bộ trên single-thread Node → check+insert nguyên tử, race không thể xảy ra trong kiến trúc hiện tại.
 
+### BUG-013 · crm/cleanAmount · Type coercion trên field tiền (`true` → 1 cent, `"5000"` → 5000)
+- **Phát hiện**: Phase 1c audit · 2026-12-02
+- **Mô tả**: `Number(v)` trước khi check integer → boolean/string lọt qua whitelist "integer cents" — `amountCents: true` tạo deal $0.01
+- **Fix**: `typeof v !== 'number'` → 400 (JSON numbers only)
+- **Regression test**: phase1c BUG-013 (true→400 · '5000'→400 · 5000→200)
+- **Trạng thái**: VERIFIED — phase1c 3/3, crm cũ 9/9, suite 196 pass
+
+### BUG-014 · crm/updateCustomer · PATCH `{status:''}` reset im lặng về 'lead'
+- **Phát hiện**: Phase 1c audit · 2026-12-02
+- **Mô tả**: `cleanStatus` dùng default 'lead' cho CREATE (đúng) nhưng updateCustomer gọi cùng hàm → payload `status:''` (typo/clear) biến churned/active → lead. `updateDeal` đã default về `deal.status` — chỉ customer path hardcode
+- **Fix**: update — empty/null/undefined status = field vắng mặt (no-op) · invalid enum vẫn 400
+- **Regression test**: phase1c BUG-014
+- **Trạng thái**: VERIFIED
+
+### BUG-015 · crm/linkKeyToCustomer · PATCH thiếu field `customerId` = unlink im lặng
+- **Phát hiện**: Phase 1c audit · 2026-12-02
+- **Mô tả**: `undefined` bị coi như `null` → body `{}` gỡ liên kết key↔customer + audit 'key.customer' null — destructive default trên field vắng mặt
+- **Fix**: `undefined` → `400 INVALID_ARGUMENT` ('customerId required (null to unlink)') · explicit null vẫn unlink ✓
+- **Regression test**: phase1c BUG-015 (bare patch 400 + link giữ nguyên + null/id control)
+- **Trạng thái**: VERIFIED
+
 _(các bug tiếp theo append tại đây)_
 
