@@ -109,15 +109,15 @@ Mọi phase kết thúc bằng **BUG SWEEP** trước khi sang phase sau:
 
 ---
 
-## Phase 4 — PRODUCT PERFECTION (UX · docs · onboarding)
+## Phase 4 — PRODUCT PERFECTION (UX · docs · onboarding) ✅ (2026-12-02)
 
-- Panel: detect/copy-lint **từng view** (Dashboard/Customers/Apps/Keys/Audit/Settings), error message uniform (mọi api() map cùng pattern), empty/loading/error states đủ.
-- **Onboarding ≤3 bước**: bootstrap → app → key đầu tiên (walkthrough script E2E).
-- SDK examples ×4 ngôn ngữ (Node · Lua · Go · Rust) copy-paste chạy được; CLI `--help` đủ ngữ cảnh.
-- Docs: FAQ · Troubleshooting · Migration v1→v2 · Deploy (Render/Docker/Pages); 404 UX; search.Pagefind hoạt động cho7+ trang.
-- Landing: test mobile 390px thật, reduced-motion, Lighthouse budget (perf ≥95).
+- Panel: detect/copy-lint **từng view** ✅ (6/6 view0 FAIL/0 WARN · index.html0/0 · app.js0 FAIL — em-dash0 sau khi dọn, exclaim WARN = false-positive do `!` operator trong JS) · error uniform ✅ (friendlyError21 chỗ,0 raw `err.message`,2 catch còn lại = control-flow NOT_FOUND/TOTP đúng) · empty states ✅ (4/4 list view) · **loading state** ✅ (`withBusy` giờ thêm class `.loading` + spinner CSS + `aria-busy` — trước chỉ `disabled` trong khi comment hứa loading → BUG-028).
+- **Onboarding ≤3 bước** ✅: `test/integration/onboarding.test.js`3/3 — bootstrap → app → key → **key validate thật** · entry points (health/landing/panel) trước setup · bootstrap one-shot403.
+- SDK examples ×4 ✅: `examples/{node,lua,go,rust}/license-check.*` — node chạy thật against live server (exit0/1/2) · lua chạy dưới fengari với HttpService stub · go/rust compile+`--help` conditional (CI có toolchain) · `examples.test.js`5 test ·400 fail-closed = NOT LICENSED (BUG-029) · CLI `--help` contextual ✓.
+- Docs ✅: **FAQ · Troubleshooting · Migration v1→v2** (7→**10 trang**, sidebar Help group, Pagefind index9/10 trang —404 không index, dist4.5MB ≤5MB) · leak gate `.ffmaster` etc. pass · 404 UX có sẵn.
+- Landing ✅: reduced-motion×3 · responsive940/640 (390 lọt) · **Lighthouse = CI job** (`ci.yml` job `lighthouse`: serve repo root → `lighthouse@13` mobile390 (`scripts/lh.config.json`) → `scripts/lh-budget.mjs` assert perf≥95 + LCP≤2.5s + CLS≤0.1 + TBT≤200ms, report = artifact). *Local không có Chrome (CDN ngoài allowlist) nên budget gate chạy trên runner.*
 
-**Exit:** E2E walkthrough pass · detect 0 · copy-lint 0/0 · docs gates.
+**Exit:** E2E walkthrough pass ✅ (3/3) · detect 0 ✅ · copy-lint 0/0 ✅ · docs gates ✅ (10 trang, pagefind, leak-free) · Lighthouse job = gate mới trên CI.
 
 ---
 

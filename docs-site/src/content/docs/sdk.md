@@ -34,6 +34,21 @@ startup refuses to run.
 | Go | garble | Fail-closed when toolchain missing |
 | Rust | CFG-aware obfuscation | Fail-closed when toolchain missing |
 
+## Code examples
+
+Copy-paste runnable clients live in [`examples/`](https://github.com/NggKhaiz/RavenHub-License-System/tree/main/examples)
+— one per runtime, each with `--help`:
+
+| Language | File | Verified by |
+|---|---|---|
+| Node.js | `examples/node/license-check.mjs` | runs against a live server in CI |
+| Lua / Luau | `examples/lua/license-check.lua` | Roblox `HttpService` shape, flow-tested in CI |
+| Go | `examples/go/license-check.go` | compiled + `--help` in CI (stdlib only) |
+| Rust | `examples/rust/license-check.rs` | bare `rustc`, no crates — CI |
+
+All four speak the same `POST /api/v1/validate` contract and exit
+`0` licensed / `1` not licensed / `2` usage-or-server error.
+
 ## Server-side integration
 
 ```bash

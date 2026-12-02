@@ -52,6 +52,14 @@ export default defineConfig({
             { label: 'Security model', slug: 'security' },
           ],
         },
+        {
+          label: 'Help',
+          items: [
+            { label: 'FAQ', slug: 'faq' },
+            { label: 'Troubleshooting', slug: 'troubleshooting' },
+            { label: 'Migration v1 → v2', slug: 'migration' },
+          ],
+        },
       ],
     }),
   ],

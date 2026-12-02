@@ -1,4 +1,4 @@
-/* FoxForge panel — CEO dashboard, CRM, apps & keys (CSP: self only, no frameworks, no CDN). */
+/* FoxForge panel: CEO dashboard, CRM, apps & keys (CSP: self only, no frameworks, no CDN). */
 'use strict';
 
 const $ = (id) => document.getElementById(id);
@@ -9,22 +9,22 @@ let customers = [];          // cache for selects + table
 let currentCustomerId = null;
 let deleteArmed = false;
 let deleteTimer = null;
-let appsCache = [];         // {id, slug, ...} — fed + keys filters
+let appsCache = [];         // {id, slug, ...}: fed + keys filters
 const slugById = (id) => (appsCache.find((a) => a.id === id) || {}).slug || `#${id}`;
 
-// Server errors are uniform { error: 'CODE' } (no message leak — security
+// Server errors are uniform { error: 'CODE' } (no message leak; security
 // design). Map the codes users can actually hit to copy that names the
 // problem and the recovery (craft-floor: errors name problem + recovery).
 const ERROR_COPY = {
-  UNAUTHORIZED: 'Session expired — sign in again.',
-  RATE_LIMITED: 'Too many requests — wait a moment and retry.',
-  QUEUE_FULL: 'Build queue is full — try again shortly.',
+  UNAUTHORIZED: 'Session expired, sign in again.',
+  RATE_LIMITED: 'Too many requests. Wait a moment and retry.',
+  QUEUE_FULL: 'Build queue is full. Try again shortly.',
   SETUP_LOCKED: 'Setup already completed.',
   ORIGIN_REJECTED: 'Request blocked (origin mismatch).',
   NOT_FOUND: 'That record no longer exists.',
   INVALID_FORMAT: 'That input is not valid.',
   INVALID_ARGUMENT: 'One of the fields has an invalid value.',
-  INTERNAL: 'Server error — try again.',
+  INTERNAL: 'Server error. Try again.',
   TOTP_INVALID: 'That 2FA code is wrong or expired. Check your authenticator app.',
   PAYLOAD_TOO_LARGE: 'That backup file is too large to restore.',
 };
@@ -32,8 +32,8 @@ const ERROR_COPY = {
 function friendlyError(err) {
   const code = err?.code || err?.message;
   if (ERROR_COPY[code]) return ERROR_COPY[code];
-  if (typeof code === 'string' && code.startsWith('HTTP_')) return 'Request failed — try again.';
-  return err?.message || 'Request failed — try again.';
+  if (typeof code === 'string' && code.startsWith('HTTP_')) return 'Request failed. Try again.';
+  return err?.message || 'Request failed. Try again.';
 }
 
 function toast(msg, isErr = false) {
@@ -46,14 +46,18 @@ function toast(msg, isErr = false) {
 }
 
 // All interactive components ship a loading state (operate: default, hover,
-// focus, active, disabled, loading, error) — also blocks double-submit.
+// focus, active, disabled, loading, error); also blocks double-submit.
 async function withBusy(btn, run) {
   if (btn.disabled) return;
   btn.disabled = true;
+  btn.classList.add('loading');
+  btn.setAttribute('aria-busy', 'true');
   try {
     return await run();
   } finally {
     btn.disabled = false;
+    btn.classList.remove('loading');
+    btn.removeAttribute('aria-busy');
   }
 }
 
@@ -86,7 +90,7 @@ async function api(method, path, body, retry = true) {
 const moneyFmt = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
 const fmtCents = (c) => moneyFmt.format((Number(c) || 0) / 100);
 function fmtDate(ms) {
-  try { return new Date(ms).toISOString().slice(0, 16).replace('T', ' '); } catch { return '—'; }
+  try { return new Date(ms).toISOString().slice(0, 16).replace('T', ' '); } catch { return '–'; }
 }
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({
@@ -118,7 +122,7 @@ function switchView(name, { fromUrl = false } = {}) {
     if (active) btn.setAttribute('aria-current', 'page');
     else btn.removeAttribute('aria-current');
   }
-  // URL reflects state (deep-linkable views — web guidelines)
+  // URL reflects state (deep-linkable views; web guidelines)
   if (!fromUrl) {
     const url = new URL(window.location.href);
     url.searchParams.set('view', name);
@@ -184,7 +188,7 @@ function renderCustomerTable() {
   const tbody = $('cust-table').querySelector('tbody');
   tbody.innerHTML = customers.map((c) => `<tr data-id="${c.id}">
     <td class="plain"><strong>${esc(c.name)}</strong>${c.company ? ` · ${esc(c.company)}` : ''}</td>
-    <td class="plain col-hide">${esc(c.email || '—')}</td>
+    <td class="plain col-hide">${esc(c.email || '–')}</td>
     <td><span class="pill ${c.status === 'active' ? 'ok' : c.status === 'churned' ? 'bad' : 'warn'}">${esc(c.status)}</span></td>
     <td>${c.license_count}</td>
     <td class="col-hide">${fmtCents(c.open_deal_cents)}</td>
@@ -299,7 +303,7 @@ $('cd-delete').addEventListener('click', () => {
   withBusy($('cd-delete'), async () => {
     try {
       await api('DELETE', `/customers/${currentCustomerId}`);
-      toast('Customer deleted — licenses kept, link cleared.');
+      toast('Customer deleted. Licenses kept, link cleared.');
       currentCustomerId = null;
       $('cust-detail').hidden = true;
       await loadCustomers();
@@ -390,7 +394,7 @@ async function loadKeys() {
         .join('');
       return `<tr>
         <td>${esc(k.key)}</td>
-        <td class="plain col-hide">${esc(k.app_slug || '—')}</td>
+        <td class="plain col-hide">${esc(k.app_slug || '–')}</td>
         <td><select class="cust-select" data-key="${k.id}" aria-label="Customer for key">${opts}</select></td>
         <td class="col-hide">${fmtDate(k.expires_at)}</td>
         <td><span class="pill ${cls}">${label}</span>
@@ -456,7 +460,7 @@ $('key-form').addEventListener('submit', (e) => {
       if (cid) body.customerId = Number(cid);
       const out = await api('POST', '/keys/generate', body);
       const first = out.created?.[0]?.key;
-      toast(`Issued ${out.created.length} key${out.created.length > 1 ? 's' : ''}${first ? ` — ${first}` : ''}`);
+      toast(`Issued ${out.created.length} key${out.created.length > 1 ? 's' : ''}${first ? ` (${first})` : ''}`);
       await loadKeys();
     } catch (err) { toast(friendlyError(err), true); }
   });
@@ -608,7 +612,7 @@ $('backup-dl').addEventListener('click', () => withBusy($('backup-dl'), async ()
     a.download = `foxforge-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(a.href);
-    toast('Backup downloaded — keep it safe before every deploy.');
+    toast('Backup downloaded. Keep it safe before every deploy.');
   } catch (err) { toast(friendlyError(err), true); }
 }));
 
@@ -639,7 +643,7 @@ $('backup-file').addEventListener('change', () => {
         throw Object.assign(new Error(data.error || `HTTP_${res.status}`),
           { code: data.error || `HTTP_${res.status}` });
       }
-      toast('Restored — the server is restarting on the restored data…');
+      toast('Restored. The server is restarting on the restored data…');
       setTimeout(() => location.reload(), 2000);
     } catch (err) { toast(friendlyError(err), true); }
   });

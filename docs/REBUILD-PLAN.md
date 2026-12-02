@@ -92,7 +92,7 @@
 
 **Deobf bên địch (các công cụ phải sống sót):**
 - `Prometheus-Deobfuscator` — phát hiện PHASE_BOUNDARY, cấu trúc VM, đảo CF, giải string hybrid
-- `Deobfuscator-Luraph-V15` — **5 stage**: AST-hook dispatcher → sandbox mô phỏng offline → REPL解密 constants → CFG/SSA lifting → đặt tên lại
+- `Deobfuscator-Luraph-V15` — **5 stage**: AST-hook dispatcher → sandbox mô phỏng offline → REPL giải mã constants → CFG/SSA lifting → đặt tên lại
 - `jsdeob` / `deobfuscate-js` / `js-deobfuscator` — **chạy decoder trong sandbox** để resolve string array; unflatten `while(true){switch(order[i++])}` (pipe-delimited + arithmetic state machine); constant folding; strip anti-debug
 
 ### 3.2 Bài học → quy tắc thiết kế FoxForge engine (4 ngôn ngữ)
@@ -180,7 +180,7 @@ $ foxforge protect ./src/main.lua --lang luau --profile max
 | **HTTP headers** | nosniff · frame DENY · COOP/CORP same-origin · **no-store cho mọi /api** · HSTS (trust `x-forwarded-proto` sau proxy) · Permissions-Policy · X-Permitted-Cross-Domain-Policies | harden |
 | **CSRF/Origin** | mọi POST `/api/*` có `Origin` khác Host → **403 ORIGIN_REJECTED** | harden |
 | **Brute-force budget** | failure-budget15 lần sai/phút/IP trên validate (kể cả khi tổng request chưa chạm rate chung) → 429 + Retry-After | harden |
-| **Artifact config** | `cfgMac` (HKDF checkSalt) nhúng vào wrapper · `requireCfgMac` ở enforce → patch slug/pubkey một字段 → `CONFIG_TAMPERED` | harden ×2 · p3 |
+| **Artifact config** | `cfgMac` (HKDF checkSalt) nhúng vào wrapper · `requireCfgMac` ở enforce → patch slug/pubkey một field → `CONFIG_TAMPERED` | harden ×2 · p3 |
 | **SDK-node cache** | AEAD AES-256-GCM · HWID-bound · AAD slug+path · rollback wipe · overwrite-before-unlink | p3 |
 | **SDK-lua cache** | **FFC2 Encrypt-then-MAC** (XOR-keystream + HMAC tag verify trước) · wipe khi tag fail · **lockout** 3 tag-fail/60s → `LOCKED` · offline-grant không xóa counter | p4 ×3 |
 | **Server auth** | scrypt N=16384 + per-password salt + pepper · TOTP · JWT · refresh HttpOnly SameSite=Strict · uniform error (không stack leak) | p2 |

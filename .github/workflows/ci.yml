@@ -55,3 +55,37 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npm run build
+
+  # Phase 4e — landing performance gate (mobile390, perf ≥95).
+  # Chrome ships with ubuntu-latest; serve the repo root so /site/ and
+  # /panel/assets resolve exactly as in production.
+  lighthouse:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Serve landing
+        run: |
+          python3 -m http.server 8080 --bind 127.0.0.1 &
+          for i in $(seq 1 30); do
+            curl -sf http://127.0.0.1:8080/site/index.html >/dev/null && break
+            sleep 1
+          done
+          curl -sf http://127.0.0.1:8080/site/index.html >/dev/null
+      - name: Lighthouse (mobile390, performance only)
+        run: |
+          npx --yes lighthouse@13 http://127.0.0.1:8080/site/index.html \
+            --config-path=scripts/lh.config.json \
+            --chrome-flags="--headless=new --no-sandbox --disable-dev-shm-usage" \
+            --output=json --output-path=lighthouse.json --quiet
+      - name: Budget gate (perf ≥95 · LCP/CLS/TBT)
+        run: node scripts/lh-budget.mjs lighthouse.json
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lighthouse-report
+          path: lighthouse.json
+          retention-days: 7

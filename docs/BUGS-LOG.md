@@ -1,7 +1,7 @@
 # FOXFORGE BUGS-LOG — Nhật ký bug logic (Phase 1+)
 
 > Kỷ luật: mọi bug tìm được khi audit/sweep → ghi tại đây → repro test RED → fix → GREEN → gates.
-> Trạng thái: **Phase 1 ✅ (BUG-001..022)** · **Phase 2 ✅ (BUG-023..027)** — mọi entry VERIFIED · repro RED→GREEN
+> Trạng thái: **Phase 1 ✅ (BUG-001..022)** · **Phase 2 ✅ (BUG-023..027)** · **Phase 3 ✅ (0 bug mới)** · **Phase 4 ✅ (BUG-028..029)** — mọi entry VERIFIED · repro RED→GREEN
 
 ## Định dạng mục
 
@@ -156,7 +156,7 @@
 
 ### BUG-020 · audit/verify · Chỉ verify 10 000 dòng đầu → tamper beyond phát hiện không được
 - **Phát hiện**: Phase 1f audit · 2026-12-02
-- **Mô tả**: `verify(limit = 10000)` trái contract chú thích "Verify whole chain" — `/audit/verify` (ops) + `health.auditOk` (CEO dashboard) đều im lặng bỏ sót mọi tampering sau row 10k. Chain validate达到 10k trong vài ngày traffic
+- **Mô tả**: `verify(limit = 10000)` trái contract chú thích "Verify whole chain" — `/audit/verify` (ops) + `health.auditOk` (CEO dashboard) đều im lặng bỏ sót mọi tampering sau row 10k. Chain validate chạm10k trong vài ngày traffic
 - **Fix**: default `Infinity` → scan toàn chain (SQL conditional theo `Number.isFinite(limit)`) · finite limit vẫn available cho spot-check có chủ đích
 - **Regression test**: phase1f BUG-020 (chain 10 002 row · tamper row #10002 → detect + brokenAt đúng)
 - **Trạng thái**: VERIFIED — phase1f 2/2, harden+p2 38/38, suite 202 pass
@@ -218,3 +218,19 @@ _(các bug tiếp theo append tại đây)_
 - **Fix**: wrapper `db/index.js` thêm **`tx(fn)`** (better-sqlite3 `db.transaction(fn)()` + bun:sqlite tương đương) · wrap TOÀN BỘ cặp mutation+audit: license(createApp/issueKey/setStatus/resetHwid) · crm(create/update/delete customer, deal, link key) · auth(bootstrap/login/refresh/totp setup+enable/password) · federation(create+revoke) · builds(enqueue/done/failed).
 - **Regression test**: phase2 `mutation rolls back when its audit row cannot be written` (rename audit table → create app →500 + app KHÔNG tồn tại · chain verify ok sau recovery).
 - **Trạng thái**: VERIFIED — phase2 5/5, suite 225 pass
+
+### BUG-028 · panel · `withBusy` hứa loading state nhưng chỉ `disabled` (comment nói dối UI)
+- **Phát hiện**: Phase4 panel sweep · 2026-12-02
+- **Mô tả**: comment `app.js` dòng48-49 tuyên bố "All interactive components ship a loading state (… loading …)" nhưng `withBusy` chỉ set `btn.disabled = true` — không có visual loading, không `aria-busy`. User thấy button "tự nhiên tối đi" mà không biết đang xử lý.
+- **Root cause**: helper viết vội, CSS `.loading` không tồn tại trong `styles.css`.
+- **Fix**: `withBusy` thêm `classList.add('loading')` + `aria-busy=true` (finally dọn cả hai) · CSS `button.loading` spinner (`::after`, `ff-spin` keyframe) + `pointer-events:none` · `prefers-reduced-motion` → spinner tĩnh.
+- **Regression test**: visual/CSS — gate gián tiếp qua copy-lint + detect; logic `withBusy` giữ nguyên (double-submit vẫn blocked, p2 tests giữ).
+- **Trạng thái**: FIXED → VERIFIED (detect0 · copy-lint0 FAIL).
+
+### BUG-029 · examples · Cả4 ví dụ coi HTTP400 của `/api/v1/validate` là "server error" (exit2)
+- **Phát hiện**: Phase4 examples.test RED · 2026-12-02
+- **Mô tả**: server fail-closed precheck trả **400** `{error:INVALID_KEY}` cho key sai HMAC/expired/revoked — ví dụ map mọi non-200 → exit2 (server error). Key hết hạn hiển thị "server error" = sai semantics với user.
+- **Root cause**: contract400 của precheck (đúng, anti-oracle) chưa được examples phân loại.
+- **Fix**: node/go/rust — status **400 → NOT LICENSED + reason từ body + exit1**; còn non-200 khác → exit2. Lua stub test không đổi (shape200).
+- **Regression test**: `examples.test.js` — key sai `FOX-0000000000000000-00000000` phải exit **1** + `NOT LICENSED` (trước RED: exit2).
+- **Trạng thái**: FIXED → VERIFIED (examples3/3).

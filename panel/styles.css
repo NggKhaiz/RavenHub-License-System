@@ -407,3 +407,26 @@ td code, td .mono { font-family: var(--mono); font-size: 12.5px; color: var(--in
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ── loading state for buttons (withBusy) ─────────────────────────── */
+@keyframes ff-spin { to { transform: rotate(360deg); } }
+button.loading {
+  pointer-events: none;
+  cursor: progress;
+}
+button.loading::after {
+  content: '';
+  display: inline-block;
+  width: 0.8em;
+  height: 0.8em;
+  margin-left: 0.5em;
+  vertical-align: -0.08em;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: ff-spin 0.7s linear infinite;
+}
+/* reduced-motion (global rule freezes the spin) — keep a static arc */
+@media (prefers-reduced-motion: reduce) {
+  button.loading::after { animation: none; opacity: 0.6; }
+}
