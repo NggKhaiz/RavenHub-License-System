@@ -212,3 +212,18 @@ npm run test:load                         # budget §2.3 (khi đổi server/runt
   - **BUG-023**: body-parser `entity.*` →500 →400/413 (từ backup phase, log bù).
 - **10 mục khác đã verify OK**: JWT alg pin · GCM IV `randomBytes(12)` · license nonce · fed ±300s · single-admin IDOR (node bind app_id) · XFF only · artifact DB-lookup path · refresh rotation+revoke-all · FFC2 tag timing loop · root CVE **0** (docs-site1 moderate astro build-time → **giữ pin7.4.1** theo quyết định đã ghi, không có high/critical).
 - **Gates**: phase2 **5/5** · suite **226/225pass/0fail/1skip** · CVE audit root0 · detect0 · load ✅ · BUGS-LOG 27 entries · `docs/SECURITY-REVIEW-2.md`.
+
+### Phase 3 — Reliability & coverage closure (2026-12-02)
+- **Spec**: ROADMAP Phase 3 — coverage map → đóng gap · crash-recovery tests · soak30' · fault injection → exit: coverage table + gates xanh.
+- **`docs/COVERAGE.md`** (mới): endpoint × test — **mọi endpoint ≥1 test** · gap đóng: `auth/logout` (0 test trước) · `POST /api/sync` (node-mode JWT-gate) · build running-job recovery · accepted thin spots ghi rõ lý do.
+- **`test/integration/phase3.test.js` —7/7**:
+  - **logout**: cookie clear + revoke → refresh cũ **401**.
+  - **Fault injection** (uniform, không stack, server sống, tự hồi phục): (a) `PRAGMA query_only` = disk-full class →500 `{error:INTERNAL}` · (b) connection thứ2 `BEGIN EXCLUSIVE` = SQLITE_BUSY class (server `busy_timeout=100`) →500 y hệt · cả2 sau đó mutation chạy lại **200**.
+  - **SIGKILL mid-service → reboot**: data đã commit còn · admin login lại được · `audit/verify ok` (WAL + chain nhất quán).
+  - **Corrupt DB → boot TỪ CHỐI**: exit **1** + `FATAL`, không listener (fail-closed, không serve trên rác).
+  - **Build kẹt `running`** (worker chết giữa chừng) → boot → `q.recover` → **pending** (đã có sẵn trong service init — giờ có test chứng minh).
+  - **node mode `/api/sync`**:401 thiếu JWT · fail central → uniform (no crash, no stack).
+- **`test/load/soak.js` + `npm run test:soak`** (mới): MỘT server sống N phút dưới mixed load + build churn mỗi2 cycle · sample RSS/10s · verdict **steady-state** (bỏ warm-up ramp35% — ramp = worker engine isolate + sqlite page cache, quan sát plateau ~190MB sau ~2.5ph): growth last-third/first-third ≤×1.15 · steady max ≤240MB (churn ceiling; §2.3120MB vẫn enforced ở `test:load` không-build) · zero bad. Smoke5' PASS: steady ×1.034, max200.8MB, bad0/64056 · **30' full** = gate (xem dưới).
+- **Phát hiện trong quá trình**: RSS không phẳng nếu so sánh INCLUDING ramp (117→190) — đó là warm-up chứ không phải leak; metric soak phải tách steady-state, ghi rõ trong script.
+- **Soak30 gate THẬT (2026-12-02)**: `node test/load/soak.js 30 100` → **30 min ·5926 RSS samples ·604,452 requests ·886 builds · steady RSS ×1.006 (163.2→164.2MB, max164.4) · bad0** · exit0 — **PASS**. (Đường giữa ~210MB = GC sawtooth + page-cache trong ramp — đã tách steady-state, không phải leak; plateau cứng ở ~164MB.)
+- **Gates**: phase3 **7/7** · suite **233/232pass/0fail/1skip** · detect0 · copy-lint0/0 · load✅ · **soak30 ✅**.

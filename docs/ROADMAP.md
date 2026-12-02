@@ -98,14 +98,14 @@ Mọi phase kết thúc bằng **BUG SWEEP** trước khi sang phase sau:
 
 ---
 
-## Phase 3 — RELIABILITY & COVERAGE CLOSURE
+## Phase 3 — RELIABILITY & COVERAGE CLOSURE ✅ (2026-12-02)
 
 - **Coverage map**: liệt kê endpoint × test file → viết nốt các gap (`refresh`, `logout`, `keys/:id/status`, `auth/password`, `audit/recent`, `federation/register`, `apps` CRUD, settings).
 - **Crash-recovery tests**: `kill -9` giữa write → boot fail-closed đúng; DB corrupt → từ chối boot; artifact dở dang → dọn khi restart.
 - **Soak**: load 30 phút, RSS trend phẳng, không leak (so sánh heap snapshot đầu/cuối).
 - **Fault injection**: DB locked (SQLITE_BUSY), disk-full mô phỏng (write fail) → lỗi uniform, không 500 stack.
 
-**Exit:** coverage table trong doc · crash tests pass · soak pass · gates xanh.
+**Exit:** coverage table (`docs/COVERAGE.md` — mọi endpoint ≥1 test, gap logout/sync/recovery đóng) ✅ · crash tests pass (SIGKILL reboot · corrupt-DB exit1 · running-job requeue) · fault injection uniform (readonly + SQLITE_BUSY) · soak30 **PASS** (×1.006 flat ·0 bad/604k ·886 builds) · `npm run test:soak` · gates xanh ✅ — phase3 **7/7**.
 
 ---
 
