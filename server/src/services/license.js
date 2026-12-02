@@ -259,7 +259,9 @@ export function createLicenseService({ db, config, audit, identity }) {
   // ── simple plaintext validate (TLS-terminated deployments, SDK fallback) ──
   function simpleValidate({ slug, key, hwid }) {
     const app = q.appBySlug.get(slug);
-    if (!app) throw new RavenError('INVALID_FORMAT', 'unknown app');
+    // same gate as handshakeInit/Verify — federation may disable an app
+    // (UPDATE apps SET status=…) and every channel must honor it (BUG-003)
+    if (!app || app.status !== 'active') throw new RavenError('INVALID_FORMAT', 'unknown app');
     if (typeof key !== 'string' || typeof hwid !== 'string' || !/^[0-9a-f]{64}$/.test(hwid)) {
       throw new RavenError('INVALID_FORMAT', 'fields invalid');
     }
@@ -270,8 +272,10 @@ export function createLicenseService({ db, config, audit, identity }) {
     if (lic.status !== 'active') throw new RavenError('LICENSE_' + lic.status.toUpperCase(), 'not active');
     const now = Date.now();
     if (lic.expires_at <= now) throw new RavenError('EXPIRED', 'expired');
+    // mirror handshakeVerify: corrupted/non-array hwids → treat as empty (BUG-004)
     let hwids = [];
-    try { hwids = JSON.parse(lic.hwids) || []; } catch { /* corrupted → empty */ }
+    try { hwids = JSON.parse(lic.hwids); } catch { hwids = []; }
+    if (!Array.isArray(hwids)) hwids = [];
     if (!hwids.includes(hwid) && hwids.length >= lic.max_devices) {
       throw new RavenError('DEVICE_LIMIT', 'device limit reached');
     }
@@ -282,10 +286,17 @@ export function createLicenseService({ db, config, audit, identity }) {
       bumpValidation(lic.id, now);
     }
     audit.recordDeferred('client', 'license.validate-simple', app.slug, { key: key.slice(0, 12) + '…' });
+    // signature covers exactly the documented payload (api.md) — a verifier
+    // only receives payload+signature+pub, so they must verify `payload` (BUG-006)
+    const payload = {
+      key, hwid, app: app.slug, exp: lic.expires_at, iat: now,
+      ttlHours: Math.min(168, Math.max(1, Math.floor((lic.expires_at - now) / 3600_000))),
+      v: PROTOCOL_VERSION,
+    };
     return {
       valid: true,
-      payload: { key, hwid, app: app.slug, exp: lic.expires_at, iat: now, ttlHours: Math.min(168, Math.max(1, Math.floor((lic.expires_at - now) / 3600_000))), v: PROTOCOL_VERSION },
-      signature: sign(app.sign_priv, PURPOSES.LICENSE_RES, { key, hwid, app: app.slug, exp: lic.expires_at }),
+      payload,
+      signature: sign(app.sign_priv, PURPOSES.LICENSE_RES, payload),
       pub: app.sign_pub,
     };
   }
@@ -315,8 +326,17 @@ export function createLicenseService({ db, config, audit, identity }) {
     stats, listLicenses, precheck,
     listApps: () => q.apps.all(),
     getApp: (slug) => q.appBySlug.get(slug),
-    setStatus: (id, status) => { q.setStatus.run(status, id); audit.record('admin', 'license.status', String(id), { status }); },
-    resetHwid: (id) => { q.setHwids.run(JSON.stringify([]), id); audit.record('admin', 'license.reset-hwid', String(id)); },
+    // missing id → NOT_FOUND (404) instead of phantom {ok:true} + fake audit (BUG-005)
+    setStatus: (id, status) => {
+      const info = q.setStatus.run(status, id);
+      if (info.changes === 0) throw new RavenError('NOT_FOUND', 'license not found');
+      audit.record('admin', 'license.status', String(id), { status });
+    },
+    resetHwid: (id) => {
+      const info = q.setHwids.run(JSON.stringify([]), id);
+      if (info.changes === 0) throw new RavenError('NOT_FOUND', 'license not found');
+      audit.record('admin', 'license.reset-hwid', String(id));
+    },
     _pending: pending,
   };
 }

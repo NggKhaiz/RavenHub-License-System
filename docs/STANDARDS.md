@@ -136,3 +136,9 @@ npm run test:load                         # budget §2.3 (khi đổi server/runt
 - **BUG-001 (engine Go, nguy hiểm)**: template `ff_license.go` có fragment rác `return out.Valid` + `}` thừa sau `ffOnline()` → `go build` syntax error. Test "real build" chỉ chạy khi có `go` — **CI có, sandbox không → local luôn skip, chưa bao giờ bắt**. Fix: xóa 2 dòng. Bài học: **test skip vì thiếu toolchain ≠ pass** — CI phải chạy môi trường đầy đủ để bắt nhóm này.
 - **BUG-002 (flaky gate)**: p7 budget p95 ≤5ms calibrate theo bench box, runner shared jitter → đỏ/xanh luân phiên cùng commit. Fix: `stallMaxMs` param + p7 detect **`GITHUB_ACTIONS`** (không dùng `CI` — shell dev export `CI=true`) → CI ceiling p95≤50ms/stall<2000ms (vẫn bắt event-loop block), strict invariants giữ (bad=0, RSS, build done); local giữ ≤5ms. **Không fake pass**: ceiling vẫn là sanity check, strict gate chạy local mỗi batch.
 - **Gates**: local suite **179/178pass/0fail/1skip** · p7 local strict 14/14 · CI **×3 xanh liên tiếp** · detect 0 · copy-lint 0/0 · load ✅.
+
+### Phase 1a — license/validate sweep: 4 bug fix (2026-12-02)
+- **Audit theo lens tấn công** trên `services/license.js` + `routes/validate.js` + contract `api.md` → tìm **4 bug logic**: BUG-003 app disabled qua federation vẫn validate được ở simple endpoint · BUG-004 hwids corrupt → 500 · BUG-005 phantom `{ok:true}` + audit giả cho id không tồn tại · BUG-006 signature ký subset ≠ docs.
+- **Kỷ luật RED→GREEN**: `test/integration/phase1.test.js` (10 test: 4 repro + 6 boundary) viết TRƯỚC fix → 6 fail → fix → **10/10**. Boundary giữ: expiry inclusive `<=`, suspended/revoked codes, device-limit đúng max, cross-app HMAC isolation, hwid format.
+- **Contract update**: simple validate giờ ký trọn `payload` (p2/p6 assert đổi theo) · `api.md` thêm dòng rõ signed object + example.
+- **Gates**: suite **189/188pass/0fail/1skip** (+10 test) · phase1 10/10 · p2+p6 31/31.

@@ -208,7 +208,7 @@ describe('P6 federation — node side (MODE=node sync)', () => {
     const ok = verify(
       centralApp.sign_pub,
       PURPOSES.LICENSE_RES,
-      { key: v.payload.key, hwid: v.payload.hwid, app: v.payload.app, exp: v.payload.exp },
+      v.payload,
       v.signature
     );
     assert.equal(ok, true, 'node-signed response verifies against central pubkey');

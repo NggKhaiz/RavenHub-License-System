@@ -265,10 +265,10 @@ describe('P2 e2e — FF1 handshake validation', () => {
     const v1 = await j('POST', '/api/validate', { slug: 'demo', key: k, hwid: hw });
     assert.equal(v1.status, 200);
     assert.equal(v1.data.valid, true);
-    // signature verifies with app public key
+    // signature verifies with app public key — covers the full documented payload
     const pk = await j('GET', '/api/v1/public-key/demo');
     const okSig = verify(pk.data.publicKey, PURPOSES.LICENSE_RES,
-      { key: k, hwid: hw, app: 'demo', exp: v1.data.payload.exp }, v1.data.signature);
+      v1.data.payload, v1.data.signature);
     assert.equal(okSig, true);
     // different hwid → device limit
     const v2 = await j('POST', '/api/validate', { slug: 'demo', key: k, hwid: 'f'.repeat(64) });

@@ -39,6 +39,13 @@ Admin routes require `Authorization: Bearer <JWT>`.
 }
 ```
 
+The `signature` covers **exactly the `payload` object above** — verify it
+with the app public key (`pub`) over the payload as received:
+
+```js
+verify(pub, "license-res", payload, signature) // ← payload, verbatim
+```
+
 Failure responses are uniform: `{"error":"CODE"}` with the matching
 status. Brute-force attempts are additionally charged to a per-IP failure
 budget (15 per minute) that returns `429 RATE_LIMITED` with `Retry-After`.
