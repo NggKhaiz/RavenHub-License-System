@@ -1,0 +1,168 @@
+# FOXFORGE ROADMAP — Kế hoạch phát triển lâu dài (v1.0 → perfection)
+
+> Trạng thái: **ACTIVE** · Branch: `arena/9b2e8e67-ravenhub-license-system` (content chính) · `main` = default (sau khi sync)
+> Kế thừa: [`REBUILD-PLAN.md`](REBUILD-PLAN.md) (P0–P7 ✅ hoàn tất) · [`STANDARDS.md`](STANDARDS.md) (gates + learnings)
+> Nguyên tắc bất biến: **BẢO MẬT TỐI ĐA → 0đ hạ tầng → benchmark tự quyết → debug thật kỹ**
+
+---
+
+## 0. Trạng thái xuất phát (đã có)
+
+| Nhóm | Trạng thái |
+|---|---|
+| Core FF1 (crypto, license, key v1/v2) | ✅ + property/tamper tests |
+| Server (validate, auth, CRM, federation, builds, audit chain) | ✅ 179 tests / 178 pass / 1 skip |
+| Engines Lua·JS·Go·Rust + SDK Node·Lua | ✅ (Go/Rust fail-closed khi thiếu toolchain) |
+| Panel + landing + docs (Starlight → GitHub Pages) | ✅ gates: detect 0 · copy-lint 0/0 · load ✅ RSS ≤117/120MB |
+| CI (Pages deploy) | ✅ `pages.yml` · **CI test chưa có** → Phase 0 |
+| `main` còn bản history cũ (secret đã dead nhưng content v1) | ⛔ chờ sync — blocker duy nhất của v1.0 ship |
+
+**Chưa có:** sweep bug logic có hệ thống · coverage gaps (refresh/logout/keys-patch/federation edges) · crash-recovery tests · soak dài · backup/restore runbook · release tag.
+
+---
+
+## Kỷ luật BẮT BUỘC mọi phase (yêu cầu chủ sở hữu)
+
+> *"Fix tất cả các bugs logic, các loại bugs, sau khi code xong."*
+
+Mọi phase kết thúc bằng **BUG SWEEP** trước khi sang phase sau:
+
+1. **Audit từng module** theo 2 lens §7: test *tính năng* + test *tấn công* (boundary, race, tamper, replay, crash).
+2. Mỗi bug tìm được → **repro test RED → fix → GREEN** → ghi [`BUGS-LOG.md`](BUGS-LOG.md) (mô tả · root cause · fix · regression test).
+3. **Gates không được regress**: suite 0 fail · impeccable detect 0 · copy-lint 0/0 · load ✅.
+4. **STANDARDS log → commit → push** (nhánh arena) · PR→`main` khi có divergence.
+5. Không `--force` pin · không thêm dependency không justified · không fake pass (gate lỗi = báo GATE: ERROR).
+
+**Exit criteria chung:** `BUGS-LOG` 0 mục mở · gates xanh · log STANDARDS · đã push.
+
+---
+
+## Phase 0 — SHIP v1.0 (blockers, làm ngay)
+
+| # | Việc | Người thực hiện | Exit |
+|---|---|---|---|
+| 0.1 | **Sync `main`**:4 click UI (đổi default→arena · xóa main · tạo main từ arena · đổi default về) **hoặc** 1 lệnh `git push --force origin arena/…:main` | chủ repo | `main` tip = tip arena, history sạch |
+| 0.2 | **Pages live**: dispatch workflow trên `main` → verify `https://nggkhaiz.github.io/RavenHub-License-System/` | agent (sau 0.1) | site 200, 7 trang |
+| 0.3 | **CI test**: `.github/workflows/ci.yml` — push/PR → `npm ci` + `npm test` + `npm run docs:build` (test suite + build docs mỗi push) | agent | run xanh đầu tiên |
+| 0.4 | **Release v1.0.0**: tag + `CHANGELOG.md` (tóm tắt P0–P7 + hardening table) | agent | tag pushed |
+| 0.5 | Public repo hygiene: secret scanning alert xanh, `SECURITY.md`/`README` đúng link Pages | agent | checklist ✓ |
+
+---
+
+## Phase 1 — LOGIC BUG SWEEP (trọng tâm)
+
+**Mục tiêu:** tìm & fix **mọi bug logic** còn sót, có hệ thống theo module. Mỗi mục: audit → repro test → fix → gates.
+
+### 1a. License & validate (hot path — bug = lỗ hổng bẻ khoá)
+- Boundary: đúng tại thời điểm expiry (giây cuối / vừa qua), `not_before` tương lai, device-slot cuối cùng khi **2 request đồng thời**, suspended→activate giữa chừng, revoked + offline-grant.
+- Key format: v1 CHK8 ↔ v2 CHK16 trộn, salt sai, slug không khớp, tamper từng byte envelope.
+- Clock: lệch giờ client/server, `Retry-After` đúng khi budget reset.
+
+### 1b. Auth & session
+- Refresh token: **double-use** của cùng refresh → revoke-all có thật?, rotation race2 request song song.
+- TOTP: time-step biên (±1 step), enable→login ngay, replay trong window.
+- Password change: mọi device bị logout thật, audit đủ2 event, current-sai vs weak phân biệt đúng.
+- Bootstrap: idempotency (2 bootstrap call), uniform error không leak.
+
+### 1c. CRM & credits (integer cents)
+- Deal transition: open→won→open (illegal?), won→lost, amount ≤0 / fractional / >max.
+- Customer delete: license sống sót + unlink đúng, deals cascade semantics.
+- Key ↔ customer link/unlink idempotent, patch whitelist drop-unknown đúng.
+
+### 1d. Federation
+- Batch: cùng license 2 lần trong1 batch (last-win đúng?), cursor sau partial batch, replay cửa sổ ±300s biên.
+- Node 429 → dừng (không hammer), upsert app+license idempotent, HMAC slug-binding sai → 401.
+
+### 1e. Build queue & artifacts
+- Queue full → drain race, **crash giữa build** → recovery sạch (không artifact rác), artifact ACL sau khi JWT hết hạn, pause/drain idempotent.
+
+### 1f. Audit chain & telemetry
+- Verify dưới tamper (đã có) + **deferred FIFO drain khi crash** (mất ≤2s telemetry — kiểm chứng), admin action không bao giờ queue, `recent/verify` nhất quán.
+
+### 1g. Rate limit & middleware
+- Budget reset edge (15 sai/phút), per-route isolation (validate không nuốt budget của auth), CSP/nosniff mọi route mới, Origin check với header hiếm (null origin, proxy).
+
+**Exit Phase 1:** `BUGS-LOG.md` 0 mở · suite tăng (target **≥200 tests**) · gates xanh · STANDARDS log.
+
+---
+
+## Phase 2 — SECURITY HARDENING pass 2 ("apply all")
+
+- Chạy lại security-review 10 mục standing trên code hiện tại + **audit dependency CVE** (root + docs-site, giữ pin có lý do đã ghi).
+- **Constant-time sweep**: mọi so sánh bí mật (`===` trên secret/token/mac → timing-safe), nonce/IV reuse check, JWT alg confusion.
+- **IDOR/authorization sweep**: mọi route `:id` — user A có đụng được resource B? (CRM, keys, builds, customers).
+- Attack suite §7 mở rộng: replay, fixation, bypass rate-limit qua header, path traversal artifact.
+- Threat-model refresh (`SECURITY.md`) nếu có thay đổi.
+
+**Exit:** report (`docs/SECURITY-REVIEW-2.md`) · 0 high/critical · harden.test mở rộng · gates xanh.
+
+---
+
+## Phase 3 — RELIABILITY & COVERAGE CLOSURE
+
+- **Coverage map**: liệt kê endpoint × test file → viết nốt các gap (`refresh`, `logout`, `keys/:id/status`, `auth/password`, `audit/recent`, `federation/register`, `apps` CRUD, settings).
+- **Crash-recovery tests**: `kill -9` giữa write → boot fail-closed đúng; DB corrupt → từ chối boot; artifact dở dang → dọn khi restart.
+- **Soak**: load 30 phút, RSS trend phẳng, không leak (so sánh heap snapshot đầu/cuối).
+- **Fault injection**: DB locked (SQLITE_BUSY), disk-full mô phỏng (write fail) → lỗi uniform, không 500 stack.
+
+**Exit:** coverage table trong doc · crash tests pass · soak pass · gates xanh.
+
+---
+
+## Phase 4 — PRODUCT PERFECTION (UX · docs · onboarding)
+
+- Panel: detect/copy-lint **từng view** (Dashboard/Customers/Apps/Keys/Audit/Settings), error message uniform (mọi api() map cùng pattern), empty/loading/error states đủ.
+- **Onboarding ≤3 bước**: bootstrap → app → key đầu tiên (walkthrough script E2E).
+- SDK examples ×4 ngôn ngữ (Node · Lua · Go · Rust) copy-paste chạy được; CLI `--help` đủ ngữ cảnh.
+- Docs: FAQ · Troubleshooting · Migration v1→v2 · Deploy (Render/Docker/Pages); 404 UX; search.Pagefind hoạt động cho7+ trang.
+- Landing: test mobile 390px thật, reduced-motion, Lighthouse budget (perf ≥95).
+
+**Exit:** E2E walkthrough pass · detect 0 · copy-lint 0/0 · docs gates.
+
+---
+
+## Phase 5 — PERFORMANCE REGRESSION GATE
+
+- **Bench vào CI** (job riêng, không block merge): `http-validate` seq p50 + conc8 — so bảng `fa32f1b`, giảm >15% = fail (§7.4).
+- DB: `EXPLAIN QUERY PLAN` mọi query hot (validate/stats/audit) → thêm index nếu sequential scan; pragma re-check sau SQLite upgrade.
+- Candidate đã hoãn: async ECDSA (chỉ làm nếu bench thắng — luật ship-bench-winners).
+- Docs weight budget: dist ≤5MB (hiện 4.3MB), pagefind index không phình.
+
+**Exit:** bench table cập nhật · không regression · gates xanh.
+
+---
+
+## Phase 6 — OPS & LONGEVITY (0đ, bền vững)
+
+- **Backup/restore**: script `sqlite .backup` + seal secrets (cron Render / hook), drill restore trên DB sạch → document [`OPERATIONS.md`](OPERATIONS.md).
+- Monitoring: UptimeRobot free ping `/api/health` + alert RSS; `GET /api/stats` làm dashboard nhẹ.
+- Release engineering: `CHANGELOG.md` per tag · CI on tag (test + docs) · Docker image build test (không push registry trả phí).
+- Render free-tier: xác nhận disk persistence (data/ không mất khi redeploy) + runbook redeploy.
+
+**Exit:** `OPERATIONS.md` + backup drill pass · runbook test thực tế.
+
+---
+
+## Thứ tự & nhịp
+
+```
+Phase 0 (giờ)  → Phase 1 (ngày — trọng tâm bug) → Phase 2 → Phase 3
+     → Phase 4 → Phase 5 → Phase 6   (mỗi phase = code → BUG SWEEP → gates → log → push)
+```
+
+- **Không nhảy phase** khi exit criteria chưa xanh (trừ 0.x là blocker ship).
+- Mỗi session làm **1 phase lõi** hoặc 1 mục con của Phase 1 (audit module) — đủ sâu, không lớt phớt.
+- Kết thúc mỗi session: gates + STANDARDS + push, ghi continuation vào memory.
+
+---
+
+## Mục lục tài liệu
+
+| File | Vai trò |
+|---|---|
+| `docs/ROADMAP.md` (file này) | kế hoạch phase dài hạn |
+| `docs/REBUILD-PLAN.md` | lịch sử P0–P7 (archived, ✅) |
+| `docs/BUGS-LOG.md` | (tạo ở Phase 1) toàn bộ bug tìm thấy + fix + regression test |
+| `docs/STANDARDS.md` | log tuân thủ gates mỗi batch |
+| `docs/SECURITY-REVIEW-2.md` | (tạo ở Phase 2) |
+| `docs/OPERATIONS.md` | (tạo ở Phase 6) |

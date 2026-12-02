@@ -1,6 +1,7 @@
 # FOXFORGE REBUILD PLAN v2.0 — Kế hoạch làm lại (cập nhật theo yêu cầu mới)
 
-> Trạng thái: **ACTIVE** · Branch: `arena/9b2e8e67-ravenhub-license-system`
+> Trạng thái: **✅ COMPLETED (P0–P7)** — kế hoạch tiếp theo: [`ROADMAP.md`](ROADMAP.md)
+> Branch: `arena/9b2e8e67-ravenhub-license-system`
 > Brand: **FOXFORGE** (tác giả: `its.fox_`) · Repo: NggKhaiz/RavenHub-License-System
 > Nguyên tắc bất biến: **BẢO MẬT TỐI ĐA → HIỆU SUẤT TỐI ƯU → 0đ hạ tầng → UI chuyên nghiệp**
 
