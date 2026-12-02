@@ -61,6 +61,7 @@ export async function runLoad({
   concurrency = 8,
   p95BudgetMs = 5,
   rssBudgetMb = 120,
+  stallMaxMs = 200,
 } = {}) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ff-load-'));
   const child = fork(new URL('./server.js', import.meta.url), [], {
@@ -201,7 +202,7 @@ export async function runLoad({
         // duration (100ms+). CPU-scheduling jitter on this 2-core sandbox shows
         // up in p95/p99 and is not a block (verified by phases.validate above).
         if (m.p50 > p95BudgetMs) budgets.failures.push(`validateUnderBuild: p50 ${m.p50}ms > ${p95BudgetMs}ms (event loop blocked?)`);
-        if (m.max > 200) budgets.failures.push(`validateUnderBuild: max ${m.max}ms — near-stall`);
+        if (m.max > stallMaxMs) budgets.failures.push(`validateUnderBuild: max ${m.max}ms > ${stallMaxMs}ms — near-stall`);
       } else {
         if (m.p95 > p95BudgetMs) budgets.failures.push(`${name}: p95 ${m.p95}ms > ${p95BudgetMs}ms`);
       }

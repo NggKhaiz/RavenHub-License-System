@@ -25,5 +25,13 @@
 - **Regression test**: `test/integration/p5.test.js` → `engine go · real build + gate behavior` (CI có `go` → chạy thật; local skip khi thiếu toolchain — fail-closed giữ nguyên).
 - **Trạng thái**: FIXED → chờ CI VERIFIED
 
+### BUG-002 · test/p7 · Budget p95 ≤5ms machine-relative → CI flaky red
+- **Phát hiện**: Phase 0 (CI) · 2026-12-02 — commit giống nhau: run fail p95, run sau pass (runner shared jitter)
+- **Mô tả**: `API p95 ≤5ms` fail ngẫu nhiên trên GitHub Actions · expected ổn định, actual đỏ/xanh luân phiên
+- **Root cause**: §2.3 budget (≤5ms, stall<200ms) được calibrate theo bench box; runner 2-core shared vượt ngưỡng khi steal-time cao. Gate flaky = gate mất uy tín.
+- **Fix**: `runLoad` thêm param `stallMaxMs`; p7 detect **`GITHUB_ACTIONS`** (KHÔNG dùng `CI` — shell dev export `CI=true` sẵn) → CI: p95 ≤50ms sanity ceiling + stall <2000ms, vẫn strict `bad=0 · RSS≤120 · build done`; local giữ nguyên ≤5ms/200ms (standing gate).
+- **Regression test**: p7 suite · local strict (verify) + CI3 lần liên tiếp xanh.
+- **Trạng thái**: FIXED → chờ CI VERIFIED
+
 _(các bug tiếp theo append tại đây)_
 
