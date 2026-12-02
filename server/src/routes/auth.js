@@ -102,14 +102,21 @@ export function authRoutes({ config, db, audit, rateAuth }) {
     const hash = sha256hex(raw);
     const row = q.getRefresh.get(hash);
     const now = Date.now();
-    if (!row || row.revoked || row.expires_at < now) {
+    if (!row || row.revoked || row.expires_at <= now) {
       res.status(401).json({ error: 'UNAUTHORIZED' });
       return;
     }
-    // rotate: revoke old, issue new
+    // rotate: revoke old, issue a FRESH cookie (docs contract: "Rotate the
+    // refresh cookie"). Without the new Set-Cookie the session died after
+    // ONE refresh (BUG-007).
     q.revokeRefresh.run(hash);
     const admin = q.getAdmin.get(row.username);
     if (!admin) { res.status(401).json({ error: 'UNAUTHORIZED' }); return; }
+    const nt = newRefreshToken();
+    q.insertRefresh.run(nt.hash, admin.username, now + config.limits.refreshTtlSec * 1000, now);
+    q.pruneRefresh.run(now);
+    const secure = config.env === 'production';
+    res.setHeader('Set-Cookie', makeRefreshCookie(nt.raw, config.limits.refreshTtlSec, secure));
     audit.record(admin.username, 'auth.refresh', admin.username);
     res.json({ token: signJWT({ sub: admin.username, typ: 'access' }, config.jwtSecret, config.limits.jwtTtlSec) });
   });
@@ -128,9 +135,20 @@ export function authRoutes({ config, db, audit, rateAuth }) {
   });
 
   // ── TOTP enrollment (real RFC6238 — verify before enabling) ────
-  r.post('/totp/setup', requireJWT(config), (req, res) => {
+  r.post('/totp/setup', requireJWT(config), express.json({ limit: '4kb' }), (req, res) => {
     const admin = q.getAdmin.get(req.user.sub);
     if (!admin) { res.status(401).json({ error: 'UNAUTHORIZED' }); return; }
+    // re-enrolling while 2FA is ON must prove possession of the current
+    // code — otherwise a stolen access token could silently downgrade
+    // 2FA by resetting totp_enabled=0 (BUG-008)
+    if (admin.totp_enabled) {
+      const code = String(req.body?.code || '');
+      if (!totpVerify(admin.totp_secret, code)) {
+        audit.record(admin.username, 'totp.setup-denied', admin.username);
+        res.status(401).json({ error: 'TOTP_INVALID' });
+        return;
+      }
+    }
     const secret = totpSecret();
     q.setTotp.run(secret, admin.username);
     audit.record(admin.username, 'totp.setup', admin.username);
@@ -161,6 +179,14 @@ export function authRoutes({ config, db, audit, rateAuth }) {
     if (!admin.password_hash || !verifyPassword(current, admin.password_hash, config.sessionPepper)) {
       audit.record(admin.username, 'auth.password-denied', admin.username);
       res.status(401).json({ error: 'UNAUTHORIZED' });
+      return;
+    }
+    // second factor when enabled: a stolen session + phished password must
+    // not rotate the password — there is no recovery flow, so a silent
+    // change is a permanent lockout for the real admin (BUG-012)
+    if (admin.totp_enabled && !totpVerify(admin.totp_secret, String(req.body?.totp || ''))) {
+      audit.record(admin.username, 'auth.password-totp-fail', admin.username);
+      res.status(401).json({ error: 'TOTP_INVALID' });
       return;
     }
     let hash;

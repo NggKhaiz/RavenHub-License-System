@@ -58,7 +58,8 @@ export function verifyJWT(token, secret) {
     if (got.length !== expect.length || !crypto.timingSafeEqual(got, expect)) return null;
     const payload = JSON.parse(Buffer.from(d, 'base64url').toString('utf8'));
     const now = Math.floor(Date.now() / 1000);
-    if (typeof payload.exp !== 'number' || payload.exp < now) return null;
+    // RFC 7519: now MUST be strictly before exp (exp == now → expired)
+    if (typeof payload.exp !== 'number' || payload.exp <= now) return null;
     if (typeof payload.sub !== 'string') return null;
     return payload;
   } catch {
@@ -113,17 +114,21 @@ export function totpNow(secret, timeStep = 30, t = Date.now()) {
   return String(bin % 1_000_000).padStart(6, '0');
 }
 
-/** Verify with ±1 window. Constant-time comparison per candidate. */
+/** Verify with ±1 window. Constant-time comparison per candidate. Fail-closed. */
 export function totpVerify(secret, code, { window = 1, timeStep = 30 } = {}) {
   if (typeof code !== 'string' || !/^\d{6}$/.test(code)) return false;
-  const t = Date.now();
-  let ok = false;
-  for (let w = -window; w <= window; w++) {
-    const expect = totpNow(secret, timeStep, t + w * timeStep * 1000);
-    const a = Buffer.from(expect), b = Buffer.from(code);
-    if (a.length === b.length && crypto.timingSafeEqual(a, b)) ok = true; // no early exit
+  try {
+    const t = Date.now();
+    let ok = false;
+    for (let w = -window; w <= window; w++) {
+      const expect = totpNow(secret, timeStep, t + w * timeStep * 1000);
+      const a = Buffer.from(expect), b = Buffer.from(code);
+      if (a.length === b.length && crypto.timingSafeEqual(a, b)) ok = true; // no early exit
+    }
+    return ok;
+  } catch {
+    return false; // corrupt/invalid secret → never throw a 500 at login
   }
-  return ok;
 }
 
 /** otpauth:// provisioning URI */

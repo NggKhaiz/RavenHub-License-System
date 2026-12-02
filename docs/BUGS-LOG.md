@@ -63,5 +63,42 @@
 - **Regression test**: phase1 BUG-006 · p2 · p6
 - **Trạng thái**: VERIFIED — suite 188 pass
 
+### BUG-007 · auth/refresh · Rotation revoke old nhưng KHÔNG issue cookie mới → session chết sau 1 refresh
+- **Phát hiện**: Phase 1b audit · 2026-12-02
+- **Mô tả**: contract docs = "Rotate the refresh cookie" nhưng code revoke old rồi trả access token không kèm `Set-Cookie` → panel boot refresh ×1 → JWT hết hạn (15') → forced re-login mỗi ~15 phút
+- **Fix**: `routes/auth.js` refresh — issue `newRefreshToken()` + insert + `Set-Cookie` (sliding 7d) sau khi revoke
+- **Regression test**: phase1b BUG-007 (3 lần refresh liên tiếp + replay cookie cũ → 401)
+- **Trạng thái**: VERIFIED — phase1b 5/5, suite 193 pass
+
+### BUG-008 · auth/totp/setup · Stolen token tắt được 2FA (MFA downgrade)
+- **Phát hiện**: Phase 1b audit · 2026-12-02
+- **Mô tả**: `POST /totp/setup` khi `totp_enabled=1` chạy `setTotp` (enabled=0) KHÔNG cần proof → attacker có access token (15') âm thầm hạ 2FA rồi login bằng password ở phiên sau. Panel ẩn nút khi enabled nhưng API gọi trực tiếp được
+- **Fix**: setup khi enabled phải có `code` hợp lệ của phiên hiện tại → `401 TOTP_INVALID` + audit `totp.setup-denied` · thêm `express.json` cho route
+- **Regression test**: phase1b BUG-008 (attack 401 + 2FA vẫn on + legit re-enroll với code → 200)
+- **Trạng thái**: VERIFIED
+
+### BUG-009 · services/auth · JWT nhận exp == now (RFC 7519 vi phạm)
+- **Phát hiện**: Phase 1b audit · 2026-12-02
+- **Mô tả**: `verifyJWT` check `exp < now` → token sống thêm1 giây tại boundary; RFC7519 yêu cầu now < exp. License expiry đã dùng `<=` (strict) — JWT lệch
+- **Fix**: `exp <= now → null`
+- **Regression test**: phase1b BUG-009 (unit: exp=now → null, exp+60 → valid)
+- **Trạng thái**: VERIFIED
+
+### BUG-010 · services/auth · totpVerify THROW trên secret corrupt → 500 ở login
+- **Phát hiện**: Phase 1b audit · 2026-12-02
+- **Mô tả**: `base32Decode` ném 'bad base32' khi secret DB hỏng → login/enable throw → 500 (cùng lớp BUG-004: corrupt DB data không được 500)
+- **Fix**: `totpVerify` bọc try/catch → fail-closed `false`
+- **Regression test**: phase1b BUG-010 (secret '!!!' → false không ném)
+- **Trạng thái**: VERIFIED
+
+### BUG-012 · auth/password · Đổi password khi 2FA ON không cần mã → lockout vĩnh viễn
+- **Phát hiện**: Phase 1b audit · 2026-12-02
+- **Mô tả**: không có recovery flow (không email reset) → stolen session + phished password đổi được password → revokeAll → admin thật không bao giờ login lại (biết TOTP nhưng không biết password mới). Attacker cũng không login được (TOTP chặn) = mutual lockout/vĩnh viễn
+- **Fix**: server — khi `totp_enabled` yêu cầu `totp` body hợp lệ sau khi verify current password (`401 TOTP_INVALID` + audit `auth.password-totp-fail`) · panel — field "2FA code" trong form password (ẩn khi 2FA off, required khi on) + toast riêng cho TOTP_INVALID
+- **Regression test**: phase1b BUG-012 (no-code 401 · wrong-pw 401 UNAUTHORIZED trước · full 200 · login new-pass+totp 200)
+- **Trạng thái**: VERIFIED
+
+> BUG-011 (bootstrap race → unique violation) bị LOẠI: handler bootstrap sync toàn bộ trên single-thread Node → check+insert nguyên tử, race không thể xảy ra trong kiến trúc hiện tại.
+
 _(các bug tiếp theo append tại đây)_
 

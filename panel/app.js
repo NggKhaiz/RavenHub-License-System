@@ -540,6 +540,9 @@ async function loadSettings() {
     pill.classList.toggle('ok', me.totpEnabled);
     pill.classList.toggle('bad', !me.totpEnabled);
     if (me.totpEnabled) { $('totp-setup').classList.add('hidden'); $('totp-panel').hidden = true; }
+    // password change needs a live 2FA code when 2FA is on (server enforces)
+    $('pw-totp-wrap').classList.toggle('hidden', !me.totpEnabled);
+    $('pw-totp').required = !!me.totpEnabled;
   } catch (err) { if (err.code !== 'UNAUTHORIZED') console.error(err); }
 }
 
@@ -550,11 +553,13 @@ $('pw-form').addEventListener('submit', (e) => {
     const next = $('pw-next').value;
     if (next !== $('pw-confirm').value) { toast('New passwords do not match.', true); return; }
     try {
-      await api('POST', '/auth/password', { current: $('pw-current').value, next });
+      const totp = $('pw-totp').value.trim();
+      await api('POST', '/auth/password', { current: $('pw-current').value, next, ...(totp ? { totp } : {}) });
       toast('Password updated. Other devices were signed out.');
-      $('pw-current').value = ''; $('pw-next').value = ''; $('pw-confirm').value = '';
+      $('pw-current').value = ''; $('pw-next').value = ''; $('pw-confirm').value = ''; $('pw-totp').value = '';
     } catch (err) {
       if (err.code === 'UNAUTHORIZED') toast('Current password is incorrect.', true);
+      else if (err.code === 'TOTP_INVALID') toast('Enter the 6-digit code from your authenticator app.', true);
       else toast(friendlyError(err), true);
     }
   });

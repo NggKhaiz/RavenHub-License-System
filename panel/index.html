@@ -242,6 +242,10 @@
                   <label for="pw-confirm">Repeat new password</label>
                   <input id="pw-confirm" type="password" autocomplete="new-password" required minlength="10" />
                 </div>
+                <div class="field hidden" id="pw-totp-wrap">
+                  <label for="pw-totp">2FA code</label>
+                  <input id="pw-totp" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" />
+                </div>
                 <div class="row-actions"><button type="submit">Update password</button></div>
                 <p class="hint">Rotating the password signs out every other device.</p>
               </form>

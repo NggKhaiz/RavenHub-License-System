@@ -142,3 +142,10 @@ npm run test:load                         # budget §2.3 (khi đổi server/runt
 - **Kỷ luật RED→GREEN**: `test/integration/phase1.test.js` (10 test: 4 repro + 6 boundary) viết TRƯỚC fix → 6 fail → fix → **10/10**. Boundary giữ: expiry inclusive `<=`, suspended/revoked codes, device-limit đúng max, cross-app HMAC isolation, hwid format.
 - **Contract update**: simple validate giờ ký trọn `payload` (p2/p6 assert đổi theo) · `api.md` thêm dòng rõ signed object + example.
 - **Gates**: suite **189/188pass/0fail/1skip** (+10 test) · phase1 10/10 · p2+p6 31/31.
+
+### Phase 1b — auth/session sweep: 5 bug fix (2026-12-02)
+- **Bug**: BUG-007 refresh rotation thiếu Set-Cookie (session chết sau 1 refresh) · BUG-008 TOTP setup downgrade không cần proof · BUG-009 JWT exp boundary RFC · BUG-010 totpVerify throw trên corrupt secret · BUG-012 password change không cần 2FA khi 2FA ON (lockout vĩnh viễn vì không có recovery flow).
+- **Phạm vi server + panel**: panel thêm field 2FA trong form password (toggle theo `me.totpEnabled`) + toast TOTP_INVALID riêng; TOTP setup khi enabled cần code hiện tại (panel đã ẩn nút nên không phá UX).
+- **RED→GREEN**: `test/integration/phase1b.test.js` 5 repro viết trước → 5/5 RED → fix → 5/5 GREEN.
+- **Gates**: suite **194/193pass/0fail/1skip** (+5) · detect 0 · copy-lint 0/0.
+- **Loại BUG-011**: bootstrap race không thể xảy ra (handler sync nguyên tử) — đừng fix theoretical.
