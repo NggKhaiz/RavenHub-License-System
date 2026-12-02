@@ -23,7 +23,7 @@
 - **Root cause**: template `ff_license.go` trong `packages/engines/go/src/index.js` thừa 2 dòng sau khi đóng `ffOnline`: `\treturn out.Valid` + `}` thừa → Go parser báo syntax error (`out` là map, không có field `.Valid`; return nằm ngoài hàm). Local luôn skip test này nên chưa bao giờ bị bắt.
 - **Fix**: xóa 2 dòng rác — `ffOnline` kết thúc ở `return ok && v }` đúng.
 - **Regression test**: `test/integration/p5.test.js` → `engine go · real build + gate behavior` (CI có `go` → chạy thật; local skip khi thiếu toolchain — fail-closed giữ nguyên).
-- **Trạng thái**: FIXED → chờ CI VERIFIED
+- **Trạng thái**: VERIFIED — CI xanh liên tiếp sau fix (go test chạy thật trên runner)
 
 ### BUG-002 · test/p7 · Budget p95 ≤5ms machine-relative → CI flaky red
 - **Phát hiện**: Phase 0 (CI) · 2026-12-02 — commit giống nhau: run fail p95, run sau pass (runner shared jitter)
@@ -31,7 +31,7 @@
 - **Root cause**: §2.3 budget (≤5ms, stall<200ms) được calibrate theo bench box; runner 2-core shared vượt ngưỡng khi steal-time cao. Gate flaky = gate mất uy tín.
 - **Fix**: `runLoad` thêm param `stallMaxMs`; p7 detect **`GITHUB_ACTIONS`** (KHÔNG dùng `CI` — shell dev export `CI=true` sẵn) → CI: p95 ≤50ms sanity ceiling + stall <2000ms, vẫn strict `bad=0 · RSS≤120 · build done`; local giữ nguyên ≤5ms/200ms (standing gate).
 - **Regression test**: p7 suite · local strict (verify) + CI3 lần liên tiếp xanh.
-- **Trạng thái**: FIXED → chờ CI VERIFIED
+- **Trạng thái**: VERIFIED — CI xanh ×3 liên tiếp (push +2 dispatch), local strict 14/14 + suite 178 pass
 
 _(các bug tiếp theo append tại đây)_
 
