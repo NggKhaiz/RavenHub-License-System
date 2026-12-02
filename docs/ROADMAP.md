@@ -49,7 +49,7 @@ Mọi phase kết thúc bằng **BUG SWEEP** trước khi sang phase sau:
 
 ---
 
-## Phase 1 — LOGIC BUG SWEEP (trọng tâm)
+## Phase 1 ✅ HOÀN THÀNH (2026-12-02 — 16 bug fix: BUG-003..022, sweep 1a–1g) — LOGIC BUG SWEEP (trọng tâm)
 
 **Mục tiêu:** tìm & fix **mọi bug logic** còn sót, có hệ thống theo module. Mỗi mục: audit → repro test → fix → gates.
 

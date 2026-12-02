@@ -176,3 +176,9 @@ npm run test:load                         # budget §2.3 (khi đổi server/runt
 - **RED→GREEN**: `test/integration/phase1f.test.js` → 2/2 RED (IP '127.0.0.1' thật + tamper #10002 bị bỏ sót) → fix → 2/2 GREEN · harden+p2 38/38.
 - **Gates**: suite **203/202pass/0fail/1skip** (+2).
 - **Backlog**: audit failure sau khi mutation đã commit (audit-vs-action atomicity) — nếu cần thì wrap transaction; incremental verify checkpoint khi chain >100k.
+
+### Phase 1g — rate limit/client-IP: BUG-022 fix → PHASE 1 HOÀN THÀNH (2026-12-02)
+- **Bug**: BUG-022 (a) `ipOf` TRUST_PROXY đọc leftmost XFF = client-forged trên Render (append) → per-IP budget bypass · (b) `render.yaml` thiếu `TRUST_PROXY=1` → prod shared-bucket (auth/validate DoS coupling) + HSTS không emit.
+- **Fix**: walk right→left skip private hops (rightmost PUBLIC = client thật; forged nằm bên trái không tới) + fallback all-private → rightmost hop + render.yaml env.
+- **RED→GREEN**: `phase1g.test.js` 6 test → 4 RED → fix → 6/6 GREEN.
+- **PHASE 1 TỔNG KẾT**: 7 sub-phase (1a–1g) · **16 bug logic fix** (BUG-003..022, bỏ 011 theoretical) · suite **179 → 209 tests** (0 fail, 1 skip) · CI xanh mỗi phase · BUGS-LOG 22 entries VERIFIED.

@@ -22,5 +22,11 @@ services:
         value: "300"
       - key: BUILD_QUEUE_MAX
         value: "10"
+      # proxy awareness: ipOf walks the rightmost PUBLIC X-Forwarded-For hop
+      # (Render appends — the leftmost entry is client-forged), and the HSTS
+      # x-forwarded-proto check reads the same flag. Without this every
+      # client shares ONE rate bucket and HSTS never ships.
+      - key: TRUST_PROXY
+        value: "1"
       - key: PUBLIC_BASE
         value: https://foxforge.onrender.com

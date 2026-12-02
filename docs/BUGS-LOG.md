@@ -1,7 +1,7 @@
 # FOXFORGE BUGS-LOG — Nhật ký bug logic (Phase 1+)
 
 > Kỷ luật: mọi bug tìm được khi audit/sweep → ghi tại đây → repro test RED → fix → GREEN → gates.
-> Trạng thái: **OPEN** (0 mục — Phase 1 bắt đầu)
+> Trạng thái: **Phase 1 SWEEP HOÀN THÀNH** — 22 bug (BUG-001..022, bỏ 011 theoretical) · mọi entry VERIFIED · repro RED→GREEN
 
 ## Định dạng mục
 
@@ -169,6 +169,13 @@
 - **Trạng thái**: VERIFIED
 
 > **Perf note**: full-chain verify chạy mỗi lần load CEO dashboard — chains hiện tại nhỏ (ms). Nếu Phase 3 soak thấy chain lớn (100k+), thêm incremental checkpoint (verify từ cursor + periodic full scan) — đừng quay lại limit prefix vì "tiết kiệm".
+
+### BUG-022 · ratelimit/ipOf + render.yaml · XFF leftmost-forgable + prod thiếu TRUST_PROXY (shared bucket + mất HSTS)
+- **Phát hiện**: Phase 1g audit · 2026-12-02
+- **Mô tả**: (a) `ipOf` với `TRUST_PROXY=1` đọc **leftmost** XFF — Render APPEND (nhiều nguồn xác nhận) → leftmost do client viết → mỗi forged IP =1 bucket mới → bypass toàn bộ per-IP auth/validate budget. (b) `render.yaml` KHÔNG set `TRUST_PROXY` → production: mọi client dùng chung1 bucket socket (attacker đốt auth10/min + validate failure budget của TOÀN BỘ users = availability DoS) + HSTS không bao giờ emit (check `x-forwarded-proto` sau cùng flag)
+- **Fix**: `ipOf` walk **right→left, skip private hops** (rightmost PUBLIC = client thật do proxy append; forged nằm bên trái, không bao giờ tới) · fallback all-private → rightmost hop · `render.yaml` thêm `TRUST_PROXY=1`
+- **Regression test**: phase1g 6 test (forged-leftmost · private-skip · v6 · socket fallback · render.yaml contract · HSTS path)
+- **Trạng thái**: VERIFIED — phase1g 6/6, suite 208 pass
 
 _(các bug tiếp theo append tại đây)_
 
