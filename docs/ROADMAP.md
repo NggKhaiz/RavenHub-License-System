@@ -117,7 +117,7 @@ Mọi phase kết thúc bằng **BUG SWEEP** trước khi sang phase sau:
 - Docs ✅: **FAQ · Troubleshooting · Migration v1→v2** (7→**10 trang**, sidebar Help group, Pagefind index9/10 trang —404 không index, dist4.5MB ≤5MB) · leak gate `.ffmaster` etc. pass · 404 UX có sẵn.
 - Landing ✅: reduced-motion×3 · responsive940/640 (390 lọt) · **Lighthouse = CI job** (`ci.yml` job `lighthouse`: serve repo root → `lighthouse@13` mobile390 (`scripts/lh.config.json`) → `scripts/lh-budget.mjs` assert perf≥95 + LCP≤2.5s + CLS≤0.1 + TBT≤200ms, report = artifact). *Local không có Chrome (CDN ngoài allowlist) nên budget gate chạy trên runner.*
 
-**Exit:** E2E walkthrough pass ✅ (3/3) · detect 0 ✅ · copy-lint 0/0 ✅ · docs gates ✅ (10 trang, pagefind, leak-free) · Lighthouse job = gate mới trên CI.
+**Exit:** E2E walkthrough pass ✅ (3/3) · detect 0 ✅ · copy-lint 0/0 ✅ · docs gates ✅ (10 trang, pagefind, leak-free) · **Lighthouse CI ✓** (`b803cfd`: test✓ docs✓ lighthouse✓ — perf ≥95 đạt trên mobile390).
 
 ---
 
