@@ -154,7 +154,7 @@
 
 > **Defensive fix (không có repro unit)**: worker identity guard trong `ensureWorker` — stale `error`/`exit` từ isolate đã terminate (timeout path) không được kill job của worker mới hay làm rò reference (worker leak). Không repro được vì cần timing sau BUILD_TIMEOUT 180s → sửa theo guard `worker !== w` + verify qua p6 queue suite.
 
-### BUG-020 · audit/verify · Chỉ verify 10 000 dòng đầu → tamper超出 phát hiện không được
+### BUG-020 · audit/verify · Chỉ verify 10 000 dòng đầu → tamper beyond phát hiện không được
 - **Phát hiện**: Phase 1f audit · 2026-12-02
 - **Mô tả**: `verify(limit = 10000)` trái contract chú thích "Verify whole chain" — `/audit/verify` (ops) + `health.auditOk` (CEO dashboard) đều im lặng bỏ sót mọi tampering sau row 10k. Chain validate达到 10k trong vài ngày traffic
 - **Fix**: default `Infinity` → scan toàn chain (SQL conditional theo `Number.isFinite(limit)`) · finite limit vẫn available cho spot-check có chủ đích
