@@ -3,7 +3,7 @@
  * with fail-closed migrations. Prepared statements only, WAL, sane pragmas.
  */
 
-/** @typedef {{prepare:(sql:string)=>{get:(...a:any[])=>any, all:(...a:any[])=>any[], run:(...a:any[])=>{changes:number|bigint, lastInsertRowid:number|bigint}}, exec:(sql:string)=>void, close:()=>void}} Db */
+/** @typedef {{prepare:(sql:string)=>{get:(...a:any[])=>any, all:(...a:any[])=>any[], run:(...a:any[])=>{changes:number|bigint, lastInsertRowid:number|bigint}}, exec:(sql:string)=>void, tx:<T>(fn:()=>T)=>T, close:()=>void}} Db */
 
 export async function openDb(dbPath) {
   if (globalThis.Bun) {
@@ -43,6 +43,8 @@ function wrapNode(db) {
       run: (...a) => cached(db, sql).run(...a),
     }),
     exec: (sql) => db.exec(sql),
+    // atomic pair helper: mutation + audit row commit or roll back TOGETHER
+    tx: (fn) => db.transaction(fn)(),
     close: () => db.close(),
   };
 }
@@ -58,6 +60,8 @@ function wrapBun(db) {
       },
     }),
     exec: (sql) => db.exec(sql),
+    // atomic pair helper: mutation + audit row commit or roll back TOGETHER
+    tx: (fn) => db.transaction(fn)(),
     close: () => db.close(),
   };
 }

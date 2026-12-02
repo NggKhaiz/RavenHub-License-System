@@ -7,6 +7,7 @@
  * Entries never contain raw IPs or secrets.
  */
 import crypto from 'node:crypto';
+import { timingEqual } from '../../../packages/core/src/random.js';
 
 const GENESIS = '0'.repeat(64);
 
@@ -96,7 +97,8 @@ export function createAuditService(db, { auditKey } = {}) {
     let i = 0;
     for (const r of rows) {
       const expect = entryHash(prev, { ts: r.ts, actor: r.actor, action: r.action, subject: r.subject, detail: r.detail });
-      if (r.prev_hash !== prev || r.hash !== expect) {
+      // constant-time: chain hashes are keyed (secret-derived) — never ===/!==
+      if (!timingEqual(r.prev_hash, prev) || !timingEqual(r.hash, expect)) {
         return { ok: false, checked: i, brokenAt: r.id };
       }
       prev = r.hash;

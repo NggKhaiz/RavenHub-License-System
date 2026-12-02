@@ -5,7 +5,8 @@
  * Auth for pulls: HMAC-SHA256 over FF1|fed|POST|path|ts|sha256(body)
  *   headers: x-ff-node, x-ff-ts, x-ff-sig  (±300s window → replay-resistant)
  * Rate: dedicated per-node budget → 429 + Retry-After (fail loud, never queue unbounded).
- * Admin (JWT): create/list nodes — secret shown ONCE at creation.
+ * Admin (JWT): create/list/revoke nodes — secret shown ONCE at creation;
+ *   DELETE /nodes/:id revokes immediately (pull with old secret → 401).
  */
 import crypto from 'node:crypto';
 import express from 'express';
@@ -34,6 +35,7 @@ export function federationRoutes({ config, db, license, audit, rateFed }) {
   const r = express.Router();
   const q = {
     insertNode: db.prepare('INSERT INTO fed_nodes (id, app_id, name, secret, created_at) VALUES (?,?,?,?,?)'),
+    deleteNode: db.prepare('DELETE FROM fed_nodes WHERE id = ?'),
     nodeById: db.prepare('SELECT * FROM fed_nodes WHERE id = ?'),
     nodesByApp: db.prepare('SELECT id, name, created_at, last_seen_at FROM fed_nodes WHERE app_id = ?'),
     allNodes: db.prepare('SELECT n.id, n.name, n.created_at, n.last_seen_at, a.slug FROM fed_nodes n JOIN apps a ON a.id = n.app_id'),
@@ -49,14 +51,29 @@ export function federationRoutes({ config, db, license, audit, rateFed }) {
       if (!app) { res.status(404).json({ error: 'NOT_FOUND' }); return; }
       const id = 'fed_' + crypto.randomBytes(6).toString('hex');
       const secret = crypto.randomBytes(32).toString('hex');
-      q.insertNode.run(id, app.id, String(name || '').slice(0, 64), secret, Date.now());
-      audit.record('admin', 'fed.create', slug, { id });
+      db.tx(() => {
+        q.insertNode.run(id, app.id, String(name || '').slice(0, 64), secret, Date.now());
+        audit.record('admin', 'fed.create', slug, { id });
+      });
       res.status(201).json({ id, secret, slug }); // secret shown once
     } catch (e) { next(e); }
   });
 
   r.get('/nodes', requireJWT(config), (req, res, next) => {
     try { res.json({ nodes: q.allNodes.all() }); } catch (e) { next(e); }
+  });
+
+  // ── admin: revoke node (JWT) — secret dies immediately ─────────
+  r.delete('/nodes/:id', requireJWT(config), (req, res, next) => {
+    try {
+      const node = q.nodeById.get(String(req.params.id || ''));
+      if (!node) { res.status(404).json({ error: 'NOT_FOUND' }); return; }
+      db.tx(() => {
+        q.deleteNode.run(node.id);
+        audit.record('admin', 'fed.revoke', node.id, { app_id: node.app_id });
+      });
+      res.json({ ok: true });
+    } catch (e) { next(e); }
   });
 
   // ── node: batch pull (HMAC) ──────────────────────────────────

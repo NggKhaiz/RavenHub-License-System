@@ -240,6 +240,10 @@ local function cache_key(cfg, hwid)
 end
 -- FFC2: Encrypt-then-MAC. Payload XOR-keystream encrypted (privacy) and a
 -- separate HMAC tag over ciphertext+context (integrity). Tag verifies FIRST.
+-- Per-write IV: keystream key = HMAC(khex, "FF1|cacheks|" .. ivHex) with
+-- ivHex = HMAC(kmac, "FF1|cacheiv|" .. payload)[1..12] (SIV-style: unique per
+-- distinct plaintext) — WITHOUT this, the keystream is deterministic and two
+-- ciphertexts under one cache key XOR-leak plaintext XOR (two-time pad).
 local function ks_byte(kb, i)
   local b = kb:byte((i - 1) % #kb + 1)
   local x = (b + i * 197 + (i % 13) * 31) % 256
@@ -263,8 +267,10 @@ local function save_cache(cfg, ioa, payload, hwid)
     .. "&iat=" .. tostring(payload.iat or 0) .. "&hwid=" .. hwid
     .. "&createdAt=" .. tostring(payload.createdAt or 0) .. "&nonce=" .. (payload.nonce or "")
   local khex = cache_key(cfg, hwid)
-  local kb = fromhex(khex)
-  local encHex = tohex(xor_crypt(kb, pl))
+  local kmac = fromhex(hmac_sha256(khex, "mac"))
+  local ivHex = hmac_sha256(kmac, "FF1|cacheiv|" .. pl):sub(1, 24) -- 12 bytes
+  local ksHex = hmac_sha256(khex, "FF1|cacheks|" .. ivHex)
+  local encHex = ivHex .. tohex(xor_crypt(fromhex(ksHex), pl))
   local tag = cache_tag(cfg, khex, encHex)
   return ioa.write(cache_path(cfg), "FFC2|" .. encHex .. "|" .. tag)
 end
@@ -311,7 +317,14 @@ local function load_cache(cfg, ioa, hwid, now)
     ioa.write(cache_path(cfg), "")  -- wipe (fail-closed)
     return nil
   end
-  local pl = xor_crypt(fromhex(khex), fromhex(encHex))
+  -- encHex = ivHex(24) || ciphertext — keystream key binds the IV
+  local ivHex, bodyHex = encHex:sub(1, 24), encHex:sub(25)
+  if #ivHex < 24 or #bodyHex < 2 or #bodyHex % 2 ~= 0 then
+    ioa.write(cache_path(cfg), "")  -- malformed → wipe
+    return nil
+  end
+  local ksHex = hmac_sha256(khex, "FF1|cacheks|" .. ivHex)
+  local pl = xor_crypt(fromhex(ksHex), fromhex(bodyHex))
   if not pl then return nil end
   local f = {}
   for pair in pl:gmatch("[^&]+") do

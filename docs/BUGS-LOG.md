@@ -1,7 +1,7 @@
 # FOXFORGE BUGS-LOG — Nhật ký bug logic (Phase 1+)
 
 > Kỷ luật: mọi bug tìm được khi audit/sweep → ghi tại đây → repro test RED → fix → GREEN → gates.
-> Trạng thái: **Phase 1 SWEEP HOÀN THÀNH** — 22 bug (BUG-001..022, bỏ 011 theoretical) · mọi entry VERIFIED · repro RED→GREEN
+> Trạng thái: **Phase 1 ✅ (BUG-001..022)** · **Phase 2 ✅ (BUG-023..027)** — mọi entry VERIFIED · repro RED→GREEN
 
 ## Định dạng mục
 
@@ -179,3 +179,42 @@
 
 _(các bug tiếp theo append tại đây)_
 
+### BUG-023 · middleware/errorHandler · JSON hỏng → 500 (leak internal qua mọi route)
+- **Phát hiện**: Backup/restore phase (test malformed JSON) · 2026-12-02
+- **Mô tả**: body-parser ném `entity.parse.failed` (400) / `entity.too.large` (413) nhưng `errorHandler` không đọc `err.type` → rơi vào nhánh mặc định **500 INTERNAL** cho MỌI request body hỏng trên mọi route (client gõ sai JSON = lỗi server, sai semantic).
+- **Root cause**: `errorHandler` chỉ map RavenError code + fallback500.
+- **Fix**: `middleware/index.js` bắt `entity.parse.failed`→400 `INVALID_FORMAT`, `entity.too.large`→413 `PAYLOAD_TOO_LARGE` trước nhánh chung.
+- **Regression test**: backup.test `malformed JSON body → 400`.
+- **Trạng thái**: VERIFIED — backup 7/7, suite xanh
+
+### BUG-024 · sdk-lua/FFC2 · Deterministic keystream = two-time pad (rò plaintext XOR)
+- **Phát hiện**: Phase 2a constant/IV sweep · 2026-12-02
+- **Mô tả**: `ks_byte(kb, i)` là hàm deterministic của cache-key + vị trí, **không IV/nonce** → 2 payload khác nhau dưới CÙNG cache key (cùng hwid+slug, license đổi…) dùng chung keystream → `ct1 XOR ct2 = pt1 XOR pt2` — attacker có2 snapshot cache (backup/shadow copy) recover phần XOR của license key mà KHÔNG cần key. Vi phạm đúng mục tiêu confidentiality của cache (đĩa-đọc-không-có-key).
+- **Root cause**: `save_cache`/`load_cache` không bao giờ derive keystream từ giá trị duy nhất mỗi lần ghi.
+- **Fix**: `ff.lua` — IV SIV-style `ivHex = HMAC(kmac, "FF1|cacheiv|"..pl)[1..24]`, keystream key `HMAC(khex, "FF1|cacheks|"..ivHex)`, format `FFC2|iv||enc|tag` (tag bao trùm iv — tamper-first vẫn giữ, legacy tự wipe không tính fail-lockout).
+- **Regression test**: phase2a — XOR ct1⊕ct2 ≠ pt1⊕pt2 (RED deterministic → GREEN per-write keystream).
+- **Trạng thái**: VERIFIED — phase2 5/5, p4 cache suite giữ nguyên
+
+### BUG-025 · services/audit/verify · So sánh chain hash bằng `!==` (timing leak trên secret-derived value)
+- **Phát hiện**: Phase 2b constant-time sweep · 2026-12-02
+- **Mô tả**: `r.prev_hash !== prev || r.hash !== expect` — hash là HMAC(auditKey,…) = secret-derived; `!==` so sánh theo byte sớm → attacker có DB-write + đo được thời gian verify từng bước (co-tenant/local) leak expected hash từng byte → forge row hợp lệ mà không cần auditKey.
+- **Root cause**: verify viết `!==` thẳng (đơn giản) thay vì helper constant-time đã có sẵn (`timingEqual`).
+- **Fix**: `audit.js` dùng `timingEqual(r.prev_hash, prev) || timingEqual(r.hash, expect)` (import từ core/random — dummy compare khi lệch length).
+- **Regression test**: phase2 source-contract (audit.js cấm `!==` trên prev_hash/hash trong verify, phải có timingSafeEqual|timingEqual).
+- **Trạng thái**: VERIFIED — phase2 5/5
+
+### BUG-026 · federation · Node secret KHÔNG BAO GIỜ revoke được (thiếu DELETE)
+- **Phát hiện**: Phase 2c IDOR/authorization sweep · 2026-12-02
+- **Mô tả**: `fed_nodes` có secret HMAC dùng cho `/pull` nhưng API không có DELETE → node mất/leak secret vẫn pull license vĩnh viễn; chỉ sửa được bằng tay vào DB (không có shell trên Render free!). Admin JWT bị đánh cắp = attacker tạo node rồi không cách nào thu hồi.
+- **Root cause**: Phase P6 chỉ build create/list — thiếu revoke.
+- **Fix**: `DELETE /api/federation/nodes/:id` (JWT) — `db.tx { deleteNode + audit fed.revoke }` → pull bằng secret cũ **401 ngay**, biến mất khỏi list, chain verify ok.
+- **Regression test**: phase2 `federation node revocation` (sanity pull 200 → delete 200 → pull 401 · list gone · fed.revoke trong audit · verify ok).
+- **Trạng thái**: VERIFIED — phase2 5/5
+
+### BUG-027 · audit-vs-action · Mutation commit khi audit record fail → "invisible actions"
+- **Phát hiện**: Phase 2d atomicity sweep · 2026-12-02
+- **Mô tả**: Mọi cặp (mutation, `audit.record`) là2 statement riêng biệt, KHÔNG transaction → crash/audit-fail giữa chừng = hành động privileged ĐÃ xảy ra nhưng KHÔNG có audit row (app.create, key.issue, license.status, customer.*, deal.*, fed.create, build.enqueue/done, bootstrap, login, refresh, totp, password…). Ngược lại khi audit table lỗi: mutation vẫn persist +500 = trạng thái không-truy-lược-được.
+- **Root cause**: chưa từng có `BEGIN` trong codebase; wrapper db dual-runtime không expose transaction.
+- **Fix**: wrapper `db/index.js` thêm **`tx(fn)`** (better-sqlite3 `db.transaction(fn)()` + bun:sqlite tương đương) · wrap TOÀN BỘ cặp mutation+audit: license(createApp/issueKey/setStatus/resetHwid) · crm(create/update/delete customer, deal, link key) · auth(bootstrap/login/refresh/totp setup+enable/password) · federation(create+revoke) · builds(enqueue/done/failed).
+- **Regression test**: phase2 `mutation rolls back when its audit row cannot be written` (rename audit table → create app →500 + app KHÔNG tồn tại · chain verify ok sau recovery).
+- **Trạng thái**: VERIFIED — phase2 5/5, suite 225 pass

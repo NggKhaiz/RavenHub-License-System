@@ -118,13 +118,17 @@ export function createLicenseService({ db, config, audit, identity }) {
     const { privateKeyPem, publicKeyPem } = generateKeys();
     const keyPrefix = String(prefix).toUpperCase();
     try {
-      const info = q.insertApp.run(
-        s, name.trim(), keyPrefix,
-        crypto.randomBytes(32), crypto.randomBytes(32),
-        privateKeyPem, publicKeyPem, Date.now(), defaultDevices
-      );
-      const id = Number(info.lastInsertRowid);
-      audit.record('system', 'app.create', s, { id, prefix: keyPrefix });
+      // atomic pair: row + audit commit together (BUG-023 class)
+      const id = db.tx(() => {
+        const info = q.insertApp.run(
+          s, name.trim(), keyPrefix,
+          crypto.randomBytes(32), crypto.randomBytes(32),
+          privateKeyPem, publicKeyPem, Date.now(), defaultDevices
+        );
+        const newId = Number(info.lastInsertRowid);
+        audit.record('system', 'app.create', s, { id: newId, prefix: keyPrefix });
+        return newId;
+      });
       return { id, slug: s };
     } catch (e) {
       if (String(e.message || '').includes('UNIQUE')) throw new RavenError('INVALID_FORMAT', 'slug already exists');
@@ -151,15 +155,18 @@ export function createLicenseService({ db, config, audit, identity }) {
     }
     const n = Math.min(Math.max(1, count | 0), 100);
     const md = Math.min(Math.max(1, (maxDevices ?? app.default_devices) | 0), 64);
-    const created = [];
-    for (let i = 0; i < n; i++) {
-      const { key, body, chk } = generateKey({ prefix: app.key_prefix, salt: app.key_check_salt });
-      const expiresAt = Date.now() + EXPIRY_MS[expiry];
-      const info = q.insertLicense.run(app.id, key, expiry, expiresAt, md, JSON.stringify([]), note || '', Date.now(), cid);
-      created.push({ id: Number(info.lastInsertRowid), key, expiry_type: expiry, expires_at: expiresAt, max_devices: md, body, chk });
-    }
-    audit.record('admin', 'key.issue', slug, { count: n, expiry, customerId: cid });
-    return created;
+    // atomic pair: batch insert + audit row commit together
+    return db.tx(() => {
+      const created = [];
+      for (let i = 0; i < n; i++) {
+        const { key, body, chk } = generateKey({ prefix: app.key_prefix, salt: app.key_check_salt });
+        const expiresAt = Date.now() + EXPIRY_MS[expiry];
+        const info = q.insertLicense.run(app.id, key, expiry, expiresAt, md, JSON.stringify([]), note || '', Date.now(), cid);
+        created.push({ id: Number(info.lastInsertRowid), key, expiry_type: expiry, expires_at: expiresAt, max_devices: md, body, chk });
+      }
+      audit.record('admin', 'key.issue', slug, { count: n, expiry, customerId: cid });
+      return created;
+    });
   }
 
   function precheck(keyStr, app) {
@@ -328,14 +335,18 @@ export function createLicenseService({ db, config, audit, identity }) {
     getApp: (slug) => q.appBySlug.get(slug),
     // missing id → NOT_FOUND (404) instead of phantom {ok:true} + fake audit (BUG-005)
     setStatus: (id, status) => {
-      const info = q.setStatus.run(status, id);
-      if (info.changes === 0) throw new RavenError('NOT_FOUND', 'license not found');
-      audit.record('admin', 'license.status', String(id), { status });
+      db.tx(() => {
+        const info = q.setStatus.run(status, id);
+        if (info.changes === 0) throw new RavenError('NOT_FOUND', 'license not found');
+        audit.record('admin', 'license.status', String(id), { status });
+      });
     },
     resetHwid: (id) => {
-      const info = q.setHwids.run(JSON.stringify([]), id);
-      if (info.changes === 0) throw new RavenError('NOT_FOUND', 'license not found');
-      audit.record('admin', 'license.reset-hwid', String(id));
+      db.tx(() => {
+        const info = q.setHwids.run(JSON.stringify([]), id);
+        if (info.changes === 0) throw new RavenError('NOT_FOUND', 'license not found');
+        audit.record('admin', 'license.reset-hwid', String(id));
+      });
     },
     _pending: pending,
   };

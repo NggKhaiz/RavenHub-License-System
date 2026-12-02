@@ -43,6 +43,10 @@ reverse-engineer khách hàng), không phải script kiddie:
 | **Federation** | HMAC pull (`FF1\|fed\|…`, ±300s, per-node budget →429, batch ≤100, slug-binding) · node: sync lô, 429 → dừng ngay, validate local | p6 ×5 |
 | **Build queue** | bounded `BUILD_QUEUE_MAX` → **429 QUEUE_FULL** · pause/drain · crash-recovery · artifact ACL (JWT, không leak path) · worker isolate tách event loop | p6 ×2 · p7 |
 | **Go/Rust gates** | init()/pre-main gate · HMAC v1+v2 offline · online validate (profile≠lite) · `os.Exit(3)` fail-closed · **không emit binary khi thiếu toolchain** | p5 |
+| **Cache keystream (P2)** | FFC2 IV **SIV-style** (`HMAC(kmac, pl)` 12B) + keystream key theo IV — chặn two-time pad (2 snapshot XOR-leak license) · tag bao trùm IV | phase2a |
+| **Node revocation (P2)** | `DELETE /api/federation/nodes/:id` — secret chết ngay (pull →401) + audit `fed.revoke` nguyên tử | phase2 |
+| **Atomic audit pairs (P2)** | `db.tx()` — mutation + `audit.record` commit/rollback **cùng nhau** (15+ cặp: apps/keys/licenses/CRM/auth/fed/builds) — không còn "invisible actions" | phase2 |
+| **Constant-time chain (P2)** | audit verify so sánh prev/hash bằng `timingEqual` (không `!==` trên secret-derived) | phase2 |
 
 ## 3. Nguyên tắc bất biến
 

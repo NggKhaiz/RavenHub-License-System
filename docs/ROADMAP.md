@@ -86,7 +86,7 @@ Mọi phase kết thúc bằng **BUG SWEEP** trước khi sang phase sau:
 
 ---
 
-## Phase 2 — SECURITY HARDENING pass 2 ("apply all")
+## Phase 2 — SECURITY HARDENING pass 2 ("apply all") ✅ (2026-12-02)
 
 - Chạy lại security-review 10 mục standing trên code hiện tại + **audit dependency CVE** (root + docs-site, giữ pin có lý do đã ghi).
 - **Constant-time sweep**: mọi so sánh bí mật (`===` trên secret/token/mac → timing-safe), nonce/IV reuse check, JWT alg confusion.
@@ -94,7 +94,7 @@ Mọi phase kết thúc bằng **BUG SWEEP** trước khi sang phase sau:
 - Attack suite §7 mở rộng: replay, fixation, bypass rate-limit qua header, path traversal artifact.
 - Threat-model refresh (`SECURITY.md`) nếu có thay đổi.
 
-**Exit:** report (`docs/SECURITY-REVIEW-2.md`) · 0 high/critical · harden.test mở rộng · gates xanh.
+**Exit:** report (`docs/SECURITY-REVIEW-2.md`) · 0 high/critical ✅ · harden.test mở rộng (phase2 +5: two-time pad · ct-contract · revoke · atomicity · traversal) · gates xanh ✅ — **5 bug BUG-023..027** (FFC2 two-time pad, atomic audit, node revoke, ct-chain, body-parser500).
 
 ---
 

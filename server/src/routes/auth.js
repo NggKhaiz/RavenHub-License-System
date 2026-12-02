@@ -67,9 +67,14 @@ export function authRoutes({ config, db, audit, rateAuth }) {
     let hash;
     try { hash = hashPassword(password, config.sessionPepper); }
     catch { res.status(400).json({ error: 'WEAK_PASSWORD' }); return; }
-    q.insertAdmin.run(username, hash, null, 0, Date.now());
-    audit.record(username, 'auth.bootstrap', username);
-    res.json({ ok: true, token: issueSession(username, res) });
+    // atomic pair: admin row + session + audit row commit together
+    const token = db.tx(() => {
+      q.insertAdmin.run(username, hash, null, 0, Date.now());
+      const t = issueSession(username, res);
+      audit.record(username, 'auth.bootstrap', username);
+      return t;
+    });
+    res.json({ ok: true, token });
   });
 
   // ── login ───────────────────────────────────────────────────────
@@ -92,8 +97,13 @@ export function authRoutes({ config, db, audit, rateAuth }) {
         return;
       }
     }
-    audit.record(admin.username, 'auth.login', admin.username);
-    res.json({ token: issueSession(admin.username, res), username: admin.username, totpEnabled: !!admin.totp_enabled });
+    // atomic pair: session row + audit row commit together
+    const token = db.tx(() => {
+      const t = issueSession(admin.username, res);
+      audit.record(admin.username, 'auth.login', admin.username);
+      return t;
+    });
+    res.json({ token, username: admin.username, totpEnabled: !!admin.totp_enabled });
   });
 
   // ── refresh (rotating) ─────────────────────────────────────────
@@ -113,12 +123,16 @@ export function authRoutes({ config, db, audit, rateAuth }) {
     q.revokeRefresh.run(hash);
     const admin = q.getAdmin.get(row.username);
     if (!admin) { res.status(401).json({ error: 'UNAUTHORIZED' }); return; }
-    const nt = newRefreshToken();
-    q.insertRefresh.run(nt.hash, admin.username, now + config.limits.refreshTtlSec * 1000, now);
-    q.pruneRefresh.run(now);
+    // atomic pair: fresh session row + audit row commit together
+    const nt = db.tx(() => {
+      const t = newRefreshToken();
+      q.insertRefresh.run(t.hash, admin.username, now + config.limits.refreshTtlSec * 1000, now);
+      q.pruneRefresh.run(now);
+      audit.record(admin.username, 'auth.refresh', admin.username);
+      return t;
+    });
     const secure = config.env === 'production';
     res.setHeader('Set-Cookie', makeRefreshCookie(nt.raw, config.limits.refreshTtlSec, secure));
-    audit.record(admin.username, 'auth.refresh', admin.username);
     res.json({ token: signJWT({ sub: admin.username, typ: 'access' }, config.jwtSecret, config.limits.jwtTtlSec) });
   });
 
@@ -151,8 +165,10 @@ export function authRoutes({ config, db, audit, rateAuth }) {
       }
     }
     const secret = totpSecret();
-    q.setTotp.run(secret, admin.username);
-    audit.record(admin.username, 'totp.setup', admin.username);
+    db.tx(() => {
+      q.setTotp.run(secret, admin.username);
+      audit.record(admin.username, 'totp.setup', admin.username);
+    });
     res.json({ secret, otpauth: totpOtpauth(admin.username, secret) });
   });
 
@@ -163,8 +179,10 @@ export function authRoutes({ config, db, audit, rateAuth }) {
       res.status(401).json({ error: 'TOTP_INVALID' });
       return;
     }
-    q.enableTotp.run(admin.username);
-    audit.record(admin.username, 'totp.enable', admin.username);
+    db.tx(() => {
+      q.enableTotp.run(admin.username);
+      audit.record(admin.username, 'totp.enable', admin.username);
+    });
     res.json({ ok: true });
   });
 
@@ -193,9 +211,11 @@ export function authRoutes({ config, db, audit, rateAuth }) {
     let hash;
     try { hash = hashPassword(next, config.sessionPepper); }
     catch { res.status(400).json({ error: 'WEAK_PASSWORD' }); return; }
-    q.setPassword.run(hash, admin.username);
-    q.revokeAll.run(admin.username);
-    audit.record(admin.username, 'auth.password-change', admin.username);
+    db.tx(() => {
+      q.setPassword.run(hash, admin.username);
+      q.revokeAll.run(admin.username);
+      audit.record(admin.username, 'auth.password-change', admin.username);
+    });
     res.json({ ok: true });
   });
 

@@ -201,3 +201,14 @@ npm run test:load                         # budget §2.3 (khi đổi server/runt
 - **Panel**: Settings → *Backup & restore* (`cd-col wide`) · Download (blob) + Restore (file picker + confirm) → toast → reload. Copy-lint ý nhị: block `row-actions` tách2 nút (<5 từ/nút, không计入 prose sentence-count) để giữ gate0/0.
 - **DEPLOY.md §4a**: flow free an toàn **backup → push → deploy → restore**.
 - **Gates**: backup **7/7** · suite **221/220pass/0fail/1skip** · copy-lint 0/0 · detect 0.
+
+### Phase 2 — Security hardening pass 2 · 10 mục (2026-12-02)
+- **Spec**: ROADMAP Phase 2 — chạy lại10 mục standing + CVE audit · constant-time sweep · IDOR sweep · attack suite §7 · threat-model refresh → report `docs/SECURITY-REVIEW-2.md`.
+- **5 bug (BUG-023..027)** — repro RED → fix → GREEN:
+  - **BUG-024 (high/crypto)**: FFC2 **two-time pad** — keystream deterministic không IV →2 cache snapshot cùng hwid XOR-leak pt⊕ (license key). Fix `ff.lua`: IV SIV-style `HMAC(kmac,"FF1|cacheiv|"..pl)[1..24]` + keystream key `HMAC(khex,"FF1|cacheks|"..iv)` · format `FFC2|iv||enc|tag` (tag phủ IV, legacy wipe không tính fail-lockout, p4 tamper tests giữ nguyên).
+  - **BUG-027**: mutation+audit **không atomic** (audit-fail/crash = invisible actions). Fix: wrapper db thêm **`tx(fn)`** (better-sqlite3 + bun:sqlite) + wrap mọi cặp (license/crm/auth/fed/builds).
+  - **BUG-026**: node secret không revoke → **`DELETE /nodes/:id`** (tx + `fed.revoke` + pull 401 ngay).
+  - **BUG-025**: audit verify `!==` → **`timingEqual`**.
+  - **BUG-023**: body-parser `entity.*` →500 →400/413 (từ backup phase, log bù).
+- **10 mục khác đã verify OK**: JWT alg pin · GCM IV `randomBytes(12)` · license nonce · fed ±300s · single-admin IDOR (node bind app_id) · XFF only · artifact DB-lookup path · refresh rotation+revoke-all · FFC2 tag timing loop · root CVE **0** (docs-site1 moderate astro build-time → **giữ pin7.4.1** theo quyết định đã ghi, không có high/critical).
+- **Gates**: phase2 **5/5** · suite **226/225pass/0fail/1skip** · CVE audit root0 · detect0 · load ✅ · BUGS-LOG 27 entries · `docs/SECURITY-REVIEW-2.md`.

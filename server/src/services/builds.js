@@ -52,8 +52,10 @@ export function createBuildService({ config, db, audit }) {
     const id = crypto.randomBytes(6).toString('hex');
     const srcPath = path.join(outRoot, `${id}.src`);
     fs.writeFileSync(srcPath, source, { mode: 0o600 });
-    q.insert.run(id, slug, lang, 'pending', Date.now(), srcPath);
-    audit.record('admin', 'build.enqueue', slug, { id, lang, bytes: Buffer.byteLength(source) });
+    db.tx(() => {
+      q.insert.run(id, slug, lang, 'pending', Date.now(), srcPath);
+      audit.record('admin', 'build.enqueue', slug, { id, lang, bytes: Buffer.byteLength(source) });
+    });
     pump(); // fire and forget — worker runs async
     return { id, status: 'pending' };
   }
@@ -77,12 +79,16 @@ export function createBuildService({ config, db, audit }) {
         if (Number(upd.changes) === 0) continue; // raced — re-read
         try {
           const artifact = await execute(job);
-          q.finish.run('done', '', artifact, Date.now(), job.id);
-          audit.record('admin', 'build.done', job.slug, { id: job.id, lang: job.lang });
+          db.tx(() => {
+            q.finish.run('done', '', artifact, Date.now(), job.id);
+            audit.record('admin', 'build.done', job.slug, { id: job.id, lang: job.lang });
+          });
         } catch (e) {
           const code = typeof e?.code === 'string' ? e.code : 'BUILD_FAILED';
-          q.finish.run('failed', String(code).slice(0, 64), '', Date.now(), job.id);
-          audit.record('admin', 'build.failed', job.slug, { id: job.id, lang: job.lang, code });
+          db.tx(() => {
+            q.finish.run('failed', String(code).slice(0, 64), '', Date.now(), job.id);
+            audit.record('admin', 'build.failed', job.slug, { id: job.id, lang: job.lang, code });
+          });
         }
         // raw source is transient — the artifact stays for download
         // (bounded disk contract; BUG-019)

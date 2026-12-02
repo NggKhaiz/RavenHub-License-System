@@ -123,9 +123,12 @@ export function createCrmService(db, audit) {
       status: cleanStatus(input.status, CUSTOMER_STATUS, 'lead'),
       notes: cleanNotes(input.notes),
     };
-    const info = q.insertCustomer.run(row.name, row.email, row.company, row.status, row.notes, now, now);
-    const id = Number(info.lastInsertRowid);
-    audit.record('admin', 'customer.create', String(id), { status: row.status });
+    const id = db.tx(() => {
+      const info = q.insertCustomer.run(row.name, row.email, row.company, row.status, row.notes, now, now);
+      const newId = Number(info.lastInsertRowid);
+      audit.record('admin', 'customer.create', String(newId), { status: row.status });
+      return newId;
+    });
     return getCustomer(id);
   }
 
@@ -166,17 +169,21 @@ export function createCrmService(db, audit) {
       if (!allowed.includes(k)) { /* dropped by design */ }
     }
     if (fields.length === 0) return getCustomer(id);
-    q.patchSql(fields).run(...values, Date.now(), id);
-    audit.record('admin', 'customer.update', String(id), { fields });
+    db.tx(() => {
+      q.patchSql(fields).run(...values, Date.now(), id);
+      audit.record('admin', 'customer.update', String(id), { fields });
+    });
     return getCustomer(id);
   }
 
   function deleteCustomer(idRaw) {
     const id = parseId(idRaw);
     if (!q.byId.get(id)) throw new RavenError('NOT_FOUND', 'customer');
-    q.unlinkLicenses.run(id);       // licenses survive — only the link clears
-    q.deleteCustomer.run(id);       // cascades deals via FK
-    audit.record('admin', 'customer.delete', String(id), {});
+    db.tx(() => {
+      q.unlinkLicenses.run(id);     // licenses survive — only the link clears
+      q.deleteCustomer.run(id);     // cascades deals via FK
+      audit.record('admin', 'customer.delete', String(id), {});
+    });
     return { ok: true };
   }
 
@@ -187,9 +194,12 @@ export function createCrmService(db, audit) {
     const title = cleanTitle(input.title);
     const amountCents = cleanAmount(input.amountCents ?? 0);
     const currency = cleanCurrency(input.currency);
-    const info = q.insertDeal.run(customerId, title, amountCents, currency, Date.now());
-    const id = Number(info.lastInsertRowid);
-    audit.record('admin', 'deal.create', String(id), { customerId, amountCents, currency });
+    const id = db.tx(() => {
+      const info = q.insertDeal.run(customerId, title, amountCents, currency, Date.now());
+      const newId = Number(info.lastInsertRowid);
+      audit.record('admin', 'deal.create', String(newId), { customerId, amountCents, currency });
+      return newId;
+    });
     return { deal: q.dealById.get(id) };
   }
 
@@ -210,8 +220,10 @@ export function createCrmService(db, audit) {
     if ('title' in patch) { fields.push('title'); values.push(cleanTitle(patch.title)); }
     if ('amountCents' in patch) { fields.push('amount_cents'); values.push(cleanAmount(patch.amountCents)); }
     if (fields.length === 0) return { deal };
-    q.patchDealSql(fields).run(...values, id);
-    audit.record('admin', 'deal.update', String(id), { status: nextStatus });
+    db.tx(() => {
+      q.patchDealSql(fields).run(...values, id);
+      audit.record('admin', 'deal.update', String(id), { status: nextStatus });
+    });
     return { deal: q.dealById.get(id) };
   }
 
@@ -224,14 +236,18 @@ export function createCrmService(db, audit) {
       throw new RavenError('INVALID_ARGUMENT', 'customerId required (null to unlink)');
     }
     if (customerIdRaw === null) {
-      q.linkKey.run(null, keyId);
-      audit.record('admin', 'key.customer', String(keyId), { customerId: null });
+      db.tx(() => {
+        q.linkKey.run(null, keyId);
+        audit.record('admin', 'key.customer', String(keyId), { customerId: null });
+      });
       return { ok: true, customerId: null };
     }
     const customerId = parseId(customerIdRaw);
     if (!q.byId.get(customerId)) throw new RavenError('NOT_FOUND', 'customer');
-    q.linkKey.run(customerId, keyId);
-    audit.record('admin', 'key.customer', String(keyId), { customerId });
+    db.tx(() => {
+      q.linkKey.run(customerId, keyId);
+      audit.record('admin', 'key.customer', String(keyId), { customerId });
+    });
     return { ok: true, customerId };
   }
 
