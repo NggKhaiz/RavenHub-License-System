@@ -35,7 +35,7 @@ jobs:
             grep -E '^\s*not ok' test-out.log | head -25 | while IFS= read -r l; do
               echo "::error::$l"
             done
-            grep -m4 -A8 'AssertionError\|Error \[' test-out.log | head -40 | while IFS= read -r l; do
+            grep -E "message:|p95=|p50=|rss=|budget failures|bad responses|near-stall" test-out.log | head -30 | while IFS= read -r l; do
               echo "::error::$l"
             done
             exit 1
