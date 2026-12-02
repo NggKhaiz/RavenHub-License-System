@@ -154,5 +154,21 @@
 
 > **Defensive fix (không có repro unit)**: worker identity guard trong `ensureWorker` — stale `error`/`exit` từ isolate đã terminate (timeout path) không được kill job của worker mới hay làm rò reference (worker leak). Không repro được vì cần timing sau BUILD_TIMEOUT 180s → sửa theo guard `worker !== w` + verify qua p6 queue suite.
 
+### BUG-020 · audit/verify · Chỉ verify 10 000 dòng đầu → tamper超出 phát hiện không được
+- **Phát hiện**: Phase 1f audit · 2026-12-02
+- **Mô tả**: `verify(limit = 10000)` trái contract chú thích "Verify whole chain" — `/audit/verify` (ops) + `health.auditOk` (CEO dashboard) đều im lặng bỏ sót mọi tampering sau row 10k. Chain validate达到 10k trong vài ngày traffic
+- **Fix**: default `Infinity` → scan toàn chain (SQL conditional theo `Number.isFinite(limit)`) · finite limit vẫn available cho spot-check có chủ đích
+- **Regression test**: phase1f BUG-020 (chain 10 002 row · tamper row #10002 → detect + brokenAt đúng)
+- **Trạng thái**: VERIFIED — phase1f 2/2, harden+p2 38/38, suite 202 pass
+
+### BUG-021 · auth/bootstrap-denied · Ghi raw IP vào audit subject (vi phạm contract "never raw IPs")
+- **Phát hiện**: Phase 1f audit · 2026-12-02
+- **Mô tả**: `audit.record(..., req.socket.remoteAddress)` — header audit.js cam kết "Entries never contain raw IPs or secrets" nhưng IP thật ('127.0.0.1') nằm trong chain
+- **Fix**: subject `''` — action name đã mang ngữ nghĩa · detail không IP
+- **Regression test**: phase1f BUG-021 (403 SETUP_LOCKED + subject rỗng + detail không chứa IP)
+- **Trạng thái**: VERIFIED
+
+> **Perf note**: full-chain verify chạy mỗi lần load CEO dashboard — chains hiện tại nhỏ (ms). Nếu Phase 3 soak thấy chain lớn (100k+), thêm incremental checkpoint (verify từ cursor + periodic full scan) — đừng quay lại limit prefix vì "tiết kiệm".
+
 _(các bug tiếp theo append tại đây)_
 

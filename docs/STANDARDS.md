@@ -169,3 +169,10 @@ npm run test:load                         # budget §2.3 (khi đổi server/runt
 - **Đã verify KHÔNG bug**: queue cap pending+running ✓ QUEUE_FULL 429+Retry-After ✓ path không leak API ✓ artifact download guard JWT ✓ src 0600/outDir 0700 ✓ crash recovery running→pending ✓ publicBase set trong render.yaml ✓.
 - **RED→GREEN**: `test/integration/phase1e.test.js` (service-level, không HTTP) → 2/2 RED → fix → 2/2 GREEN · p6 8/8.
 - **Gates**: suite **201/200pass/0fail/1skip** (+2).
+
+### Phase 1f — audit chain sweep: 2 bug fix (2026-12-02)
+- **Bug**: BUG-020 verify giới hạn 10k dòng đầu (contract "whole chain" + CEO health đều bị âm thầm prefix-only) → default full scan · BUG-021 raw IP vào audit subject (bootstrap-denied).
+- **Đã verify KHÔNG bug**: keyed HMAC chain ✓ deferred FIFO + drain trước mọi read ✓ admin actions không bao giờ vào queue (crash an toàn) ✓ tail-truncation = inherent hash-chain limitation (cần external anchor — không fix trong scope) ✓ detail cap 2048 ✓.
+- **RED→GREEN**: `test/integration/phase1f.test.js` → 2/2 RED (IP '127.0.0.1' thật + tamper #10002 bị bỏ sót) → fix → 2/2 GREEN · harden+p2 38/38.
+- **Gates**: suite **203/202pass/0fail/1skip** (+2).
+- **Backlog**: audit failure sau khi mutation đã commit (audit-vs-action atomicity) — nếu cần thì wrap transaction; incremental verify checkpoint khi chain >100k.

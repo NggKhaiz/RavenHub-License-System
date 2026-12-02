@@ -81,10 +81,17 @@ export function createAuditService(db, { auditKey } = {}) {
     return insertOne(c.ts, c.actor, c.action, c.subject, c.detail);
   }
 
-  /** Verify whole chain — returns {ok, checked, brokenAt?} */
-  function verify(limit = 10000) {
+  /**
+   * Verify the WHOLE chain — returns {ok, checked, brokenAt?}.
+   * (Was limit=10000, which silently verified only the oldest prefix and
+   * missed tampering past row 10k — chains exceed that in days (BUG-020).)
+   * Pass a finite limit only for explicitly scoped spot-checks.
+   */
+  function verify(limit = Infinity) {
     drainDeferred();
-    const rows = db.prepare('SELECT * FROM audit ORDER BY id ASC LIMIT ?').all(limit);
+    const rows = Number.isFinite(limit)
+      ? db.prepare('SELECT * FROM audit ORDER BY id ASC LIMIT ?').all(limit)
+      : db.prepare('SELECT * FROM audit ORDER BY id ASC').all();
     let prev = GENESIS;
     let i = 0;
     for (const r of rows) {

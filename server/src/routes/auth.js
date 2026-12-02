@@ -54,7 +54,8 @@ export function authRoutes({ config, db, audit, rateAuth }) {
   // ── bootstrap: ONLY when zero admins exist ─────────────────────
   r.post('/bootstrap', express.json({ limit: '8kb' }), (req, res) => {
     if (Number(q.countAdmins.get().n) > 0) {
-      audit.record('system', 'auth.bootstrap-denied', req.socket.remoteAddress || '');
+      // no raw IPs in the chain (audit.js contract) — action name carries context
+      audit.record('system', 'auth.bootstrap-denied', '');
       res.status(403).json({ error: 'SETUP_LOCKED' });
       return;
     }
