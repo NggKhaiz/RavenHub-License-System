@@ -155,3 +155,10 @@ npm run test:load                         # budget §2.3 (khi đổi server/runt
 - **Đã verify KHÔNG bug**: integer-cents discipline (SUM integer ✓), FK cascade deals + PRAGMA ON ✓, `licenses.customer_id` là migrated bare column nhưng deleteCustomer unlink trước (explicit discipline) ✓, whitelist patch + prepared statements ✓, issueKey customerId validate ✓.
 - **RED→GREEN**: `test/integration/phase1c.test.js` 3 repro → 3/3 RED → fix → 3/3 GREEN; crm cũ 9/9.
 - **Gates**: suite **197/196pass/0fail/1skip** (+3).
+
+### Phase 1d — federation sweep: 2 bug fix (2026-12-02)
+- **Bug**: BUG-016 sync wipe hwids local (device-limit bypass — union merge thay vì overwrite) · BUG-017 central thiếu next_cursor → NOT NULL crash mỗi cycle.
+- **Đã verify KHÔNG bug**: HMAC ±300s replay window ✓ timing-safe ✓ rate budget sau auth ✓ batch cap 100 + loop cap 1000 ✓ cursor idempotent re-pull ✓ 429 dừng ngay + Retry-After ✓ sign_priv trong pull response = by design (node ký local).
+- **RED→GREEN**: `test/integration/phase1d.test.js` (stub fetch + temp DB, không cần dual-server) → 2/2 RED → fix → 2/2 GREEN · p6 dual-server 8/8.
+- **Gates**: suite **199/198pass/0fail/1skip** (+2).
+- **Hardening backlog**: DELETE /federation/nodes/:id (revoke secret) → Phase 2.

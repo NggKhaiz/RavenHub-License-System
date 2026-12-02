@@ -27,7 +27,24 @@ export function createFedSync({ config, db, audit }) {
       'ON CONFLICT(app_id, key) DO UPDATE SET expiry_type=excluded.expiry_type, expires_at=excluded.expires_at, ' +
       'max_devices=excluded.max_devices, hwids=excluded.hwids, status=excluded.status, note=excluded.note'
     ),
+    licByAppKey: db.prepare('SELECT hwids FROM licenses WHERE app_id = ? AND key = ?'),
   };
+
+  /**
+   * Device bindings accumulate WHERE validations happen (the node) — central
+   * usually has '[]'. Never overwrite: union both sides; a corrupt side must
+   * not destroy the other (BUG-016).
+   */
+  function mergeHwids(localStr, centralStr) {
+    const parse = (s) => {
+      try { const v = JSON.parse(s); return Array.isArray(v) ? v : null; } catch { return null; }
+    };
+    const local = parse(localStr);
+    const central = parse(centralStr);
+    if (!local) return central ? JSON.stringify(central) : '[]';
+    if (!central) return JSON.stringify(local);
+    return JSON.stringify([...new Set([...local, ...central])]);
+  }
 
   function configured() {
     return Boolean(centralUrl && nodeId && secret && slug);
@@ -73,9 +90,12 @@ export function createFedSync({ config, db, audit }) {
       q.updateAppKeys.run(saltBuf(a.key_check_salt), saltBuf(a.hwid_salt), a.sign_priv, a.sign_pub, a.status || 'active', appId);
     }
     for (const lic of data.items || []) {
+      const centralHwids = lic.hwids || '[]';
+      const existing = q.licByAppKey.get(appId, lic.key);
+      const hwids = existing ? mergeHwids(existing.hwids, centralHwids) : centralHwids;
       q.upsertLicense.run(
         appId, lic.key, lic.expiry_type, lic.expires_at, lic.max_devices,
-        lic.hwids || '[]', lic.status || 'active', lic.note || '', lic.created_at || Date.now()
+        hwids, lic.status || 'active', lic.note || '', lic.created_at || Date.now()
       );
     }
     return (data.items || []).length;
@@ -105,7 +125,8 @@ export function createFedSync({ config, db, audit }) {
       if (!res.ok) return { ok: false, reason: `HTTP_${res.status}`, synced, cursor };
       const data = await res.json();
       synced += upsertFromBatch(data);
-      cursor = data.next_cursor;
+      // malformed central (missing next_cursor) must not poison state (BUG-017)
+      cursor = data.next_cursor ?? cursor;
       q.setState.run(slug, cursor, Date.now());
       batches++;
       if (!data.has_more || batches >= 1000) break;

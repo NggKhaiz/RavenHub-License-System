@@ -121,5 +121,22 @@
 - **Regression test**: phase1c BUG-015 (bare patch 400 + link giữ nguyên + null/id control)
 - **Trạng thái**: VERIFIED
 
+### BUG-016 · fedsync/upsert · Sync WIPES device bindings node → device-limit bypass
+- **Phát hiện**: Phase 1d audit · 2026-12-02
+- **Mô tả**: `ON CONFLICT … hwids=excluded.hwids` — central hầu như luôn có `'[]'` (client validate ở node, central không thấy) → mỗi lần sync xóa sạch hwids local → `max_devices=1` có slot mới mỗi sync (bypass) + device legit bị đá phải rebind
+- **Root cause**: device bindings tích lũy ở NODE (nơi validate xảy ra) nhưng upsert coi central là nguồn duy nhất
+- **Fix**: `fedsync.js` — `mergeHwids()` union cả hai phía · corrupt một bên không phá bên kia · upsert nhận hwids đã merge (lookup `licByAppKey`)
+- **Regression test**: phase1d BUG-016 (local sống sót · union central · corrupt 'not-json' giữ local)
+- **Trạng thái**: VERIFIED — phase1d 2/2, p6 8/8, suite 198 pass
+
+### BUG-017 · fedsync/syncOnce · Central thiếu `next_cursor` → crash NOT NULL mỗi cycle
+- **Phát hiện**: Phase 1d audit · 2026-12-02
+- **Mô tả**: `cursor = data.next_cursor` (undefined) → `setState` bind undefined → `NOT NULL constraint failed: fed_state.cursor` ném ra ngoài syncOnce — interval nuốt lỗi im lặng, caller manual crash lặp lại
+- **Fix**: `cursor = data.next_cursor ?? cursor` — state không bị poison, re-pull an toàn (upsert idempotent)
+- **Regression test**: phase1d BUG-017 (sync resolve + cursor integer + lần chạy thứ 2 khỏe)
+- **Trạng thái**: VERIFIED
+
+> **Hardening note (không phải bug)**: federation chưa có API thu hồi node (`DELETE /federation/nodes/:id`) — secret rò rỉ thì sống mãi cho tới khi xóa tay DB. Đề xuất Phase 2 security: route revoke (JWT) + audit.
+
 _(các bug tiếp theo append tại đây)_
 
