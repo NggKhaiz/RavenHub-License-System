@@ -162,3 +162,10 @@ npm run test:load                         # budget §2.3 (khi đổi server/runt
 - **RED→GREEN**: `test/integration/phase1d.test.js` (stub fetch + temp DB, không cần dual-server) → 2/2 RED → fix → 2/2 GREEN · p6 dual-server 8/8.
 - **Gates**: suite **199/198pass/0fail/1skip** (+2).
 - **Hardening backlog**: DELETE /federation/nodes/:id (revoke secret) → Phase 2.
+
+### Phase 1e — build queue sweep: 2 bug fix + 1 defensive (2026-12-02)
+- **Bug**: BUG-018 pause không chặn job sau pause khi pump active (fix: paused check mỗi vòng lặp) · BUG-019 source `.src` leak vĩnh viễn (fix: unlink sau settle, artifact giữ).
+- **Defensive**: worker identity guard (`worker !== w`) cho stale error/exit — chống worker kill sai + reference leak sau timeout; không repro unit được, verify qua p6 queue.
+- **Đã verify KHÔNG bug**: queue cap pending+running ✓ QUEUE_FULL 429+Retry-After ✓ path không leak API ✓ artifact download guard JWT ✓ src 0600/outDir 0700 ✓ crash recovery running→pending ✓ publicBase set trong render.yaml ✓.
+- **RED→GREEN**: `test/integration/phase1e.test.js` (service-level, không HTTP) → 2/2 RED → fix → 2/2 GREEN · p6 8/8.
+- **Gates**: suite **201/200pass/0fail/1skip** (+2).

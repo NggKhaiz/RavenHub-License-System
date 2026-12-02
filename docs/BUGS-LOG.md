@@ -138,5 +138,21 @@
 
 > **Hardening note (không phải bug)**: federation chưa có API thu hồi node (`DELETE /federation/nodes/:id`) — secret rò rỉ thì sống mãi cho tới khi xóa tay DB. Đề xuất Phase 2 security: route revoke (JWT) + audit.
 
+### BUG-018 · builds/setPaused · Pause không chặn job enqueue SAU pause (pump đang chạy)
+- **Phát hiện**: Phase 1e audit · 2026-12-02
+- **Mô tả**: `setPaused` chỉ chặn pump ENTRY — pump đang active vẫn drain tiếp → job enqueue sau `setPaused(true)` vẫn chạy (maintenance/drain contract hỏng). p6 chỉ test pause khi idle nên không bắt
+- **Fix**: check `paused` đầu mỗi vòng lặp pump → break, job sau pause ở lại pending tới khi resume
+- **Regression test**: phase1e BUG-018 (A chạy → pause → B sau pause phải pending → resume → done)
+- **Trạng thái**: VERIFIED — phase1e 2/2, p6 queue 8/8, suite 200 pass
+
+### BUG-019 · builds/pump · Source file `.src` không bao giờ bị xóa → rò rỉ disk vô hạn
+- **Phát hiện**: Phase 1e audit · 2026-12-02
+- **Mô tả**: header cam kết "bounded (never unbounded RAM/disk)" nhưng `${id}.src` nằm lại vĩnh viễn sau mỗi job (done hay failed) — artifact giữ đúng (product), source thì không
+- **Fix**: unlink `job.src_path` sau khi job settle (cả nhánh done + failed) · artifact vẫn download được
+- **Regression test**: phase1e BUG-019 (failed path js-unknown-app + done path lua · artifact còn file)
+- **Trạng thái**: VERIFIED
+
+> **Defensive fix (không có repro unit)**: worker identity guard trong `ensureWorker` — stale `error`/`exit` từ isolate đã terminate (timeout path) không được kill job của worker mới hay làm rò reference (worker leak). Không repro được vì cần timing sau BUILD_TIMEOUT 180s → sửa theo guard `worker !== w` + verify qua p6 queue suite.
+
 _(các bug tiếp theo append tại đây)_
 

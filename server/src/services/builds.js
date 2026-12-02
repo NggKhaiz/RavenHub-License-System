@@ -68,6 +68,9 @@ export function createBuildService({ config, db, audit }) {
     pumping = true;
     try {
       for (;;) {
+        // honor pause between jobs — jobs enqueued AFTER setPaused(true)
+        // must never start while an earlier pump is in flight (BUG-018)
+        if (paused) break;
         const job = q.oldestPending.get();
         if (!job) break;
         const upd = q.setRunning.run(Date.now(), job.id);
@@ -81,6 +84,9 @@ export function createBuildService({ config, db, audit }) {
           q.finish.run('failed', String(code).slice(0, 64), '', Date.now(), job.id);
           audit.record('admin', 'build.failed', job.slug, { id: job.id, lang: job.lang, code });
         }
+        // raw source is transient — the artifact stays for download
+        // (bounded disk contract; BUG-019)
+        try { fs.unlinkSync(job.src_path); } catch { /* already gone */ }
       }
     } finally {
       pumping = false;
@@ -150,14 +156,15 @@ export function createBuildService({ config, db, audit }) {
 
   function ensureWorker() {
     if (worker) return worker;
-    worker = new Worker(new URL('./buildworker.js', import.meta.url), {
+    const w = new Worker(new URL('./buildworker.js', import.meta.url), {
       workerData: {},
       resourceLimits: {
         maxOldGenerationSizeMb: 128,
         maxYoungGenerationSizeMb: 16,
       },
     });
-    worker.on('message', (msg) => {
+    worker = w;
+    w.on('message', (msg) => {
       const job = jobs.get(msg.id);
       if (!job) return; // timed-out or warmed-up stale reply
       jobs.delete(msg.id);
@@ -166,14 +173,21 @@ export function createBuildService({ config, db, audit }) {
       else job.reject(Object.assign(new Error(msg.message || 'build failed'), { code: msg.code || 'BUILD_FAILED' }));
       scheduleIdleKill();
     });
-    worker.on('error', (err) => failAllJobs(Object.assign(err, { code: err.code || 'BUILD_FAILED' })));
-    worker.on('exit', (code) => {
+    // identity guards: a stale error/exit from a REPLACED isolate must not
+    // fail the new worker's jobs or drop its reference (defensive — the
+    // timeout path terminates the old worker right before a new enqueue)
+    w.on('error', (err) => {
+      if (worker !== w) return;
+      failAllJobs(Object.assign(err, { code: err.code || 'BUILD_FAILED' }));
+    });
+    w.on('exit', (code) => {
+      if (worker !== w) return; // stale exit — replacement owns the queue
       worker = null;
       if (jobs.size) {
         failAllJobs(Object.assign(new Error('worker exited ' + code), { code: 'BUILD_FAILED' }));
       }
     });
-    return worker;
+    return w;
   }
 
   function runWorker(workerData) {
