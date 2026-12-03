@@ -252,3 +252,11 @@ npm run test:load                         # budget §2.3 (khi đổi server/runt
 - **GATES Phase5**: phase5 **5/5** · suite **246/243pass/0fail/3skip** · bench local pass (seq1.10–1.52 / conc7.30–7.58 ≤ gate1.74/8.71) · docs weight OK · load ALL BUDGETS.
 - **CI `4e41f8c`+`ea65414`**: **test ✓ · docs ✓ (weight step) · bench ✓ (runner ≤ gate sandbox-provisional — giữ, job đầu đã xanh) · lighthouse ✓**. Lần1 lighthouse đỏ = runner LH variance (landing không đổi) → **hardening**: LH chạy **×2, gate best-of per metric** (same best-of discipline as bench) + `::error` annotation **kèm số liệu** (job log = blob host sandbox không đọc được → annotation là kênh đọc duy nhất).
 - **Detect fix dọc route**: FAQ dài → TOC link Starlight wrap2 dòng với `line-height:1.25` (bundled rule, custom.css bị bundled đè vì nằm trước trong bundle) → override `html a[style*='--depth']{line-height:1.4}` (specificity0,1,2 >0,1,1, thắng regardless of order) → detect0.
+
+### Phase 6 slice — release engineering (2026-12-02)
+- **Spec**: ROADMAP Phase6 — `CHANGELOG.md` per tag · CI on tag · Docker image build test (0đ, không push registry) · OPERATIONS runbook.
+- **`CHANGELOG.md`** (mới): Keep a Changelog + semver · entry `1.0.0` (2026-12-02) gói toàn bộ arc: FF1 core (v1+v2 key) · panel/docs · ops · **BUG-001..030 gom theo phase** · Security Phase2 · link compare/tag. Quy tắc: mỗi tag production = entry mới (Added/Fixed/Security, fix kèm BUG-XXX) — OPERATIONS §4.
+- **CI on tag**: `ci.yml on.push.tags: ['v*']` — trước chỉ `branches:` → **tag push im lặng không chạy CI** (OPERATIONS §4 hứa "tag dispatch" nhưng filter loại tag). Giờ `git tag v1.0.0 && push` → full pipeline5 job.
+- **Job `docker`**: `docker build -t foxforge:ci` (build ONLY — không push,0đ) → `docker run -d` → poll `GET /api/health` → `{"status":"online"}` trong45s · fail → `docker logs` + `::error` · container chết trước health = fail ngay. Assert end-to-end HEALTHCHECK contract trong Dockerfile (tini + non-root + VOLUME data). Local sandbox **không có docker** → gate chạy trên runner (cùng kỷ luật go/rust examples).
+- **CI `2e45872`: test ✓ · docs+weight ✓ · bench ✓ · lighthouse best-of2 ✓ · docker ✓ —5/5 xanh lần đầu.**
+- **Còn lại = user-only**: UptimeRobot free ping `/api/health` · tag `v1.0.0` khi quyết định release · sync main → PR arena→main (main `6c63854` vẫn chưa chung ancestor).
