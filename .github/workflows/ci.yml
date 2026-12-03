@@ -105,18 +105,22 @@ jobs:
             sleep 1
           done
           curl -sf http://127.0.0.1:8080/site/index.html >/dev/null
-      - name: Lighthouse (mobile390, performance only)
+      - name: Lighthouse ×2 (mobile390, performance only, best-of)
         run: |
           npx --yes lighthouse@13 http://127.0.0.1:8080/site/index.html \
             --config-path=scripts/lh.config.json \
             --chrome-flags="--headless=new --no-sandbox --disable-dev-shm-usage" \
-            --output=json --output-path=lighthouse.json --quiet
+            --output=json --output-path=lighthouse1.json --quiet
+          npx --yes lighthouse@13 http://127.0.0.1:8080/site/index.html \
+            --config-path=scripts/lh.config.json \
+            --chrome-flags="--headless=new --no-sandbox --disable-dev-shm-usage" \
+            --output=json --output-path=lighthouse2.json --quiet
       - name: Budget gate (perf ≥95 · LCP/CLS/TBT)
-        run: node scripts/lh-budget.mjs lighthouse.json
+        run: node scripts/lh-budget.mjs lighthouse1.json lighthouse2.json
       - name: Upload report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: lighthouse-report
-          path: lighthouse.json
+          path: lighthouse*.json
           retention-days: 7

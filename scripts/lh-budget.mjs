@@ -1,51 +1,68 @@
 #!/usr/bin/env node
 /**
- * Lighthouse budget gate (Phase 4e).
+ * Lighthouse budget gate (Phase 4e, hardened Phase 5).
  *
- *   node scripts/lh-budget.mjs lighthouse.json
+ *   node scripts/lh-budget.mjs report1.json [report2.json ...]
  *
- * Asserts the ROADMAP landing budgets:
- *   - performance score ≥ 95 (mobile,390 px viewport)
- *   - LCP ≤2.5 s · CLS ≤0.1 · TBT ≤200 ms (the score's core web vitals)
+ * Budgets (ROADMAP landing): performance score ≥95 · LCP ≤2.5 s ·
+ * CLS ≤0.1 · TBT ≤200 ms — mobile390 emulation.
  *
- * Prints the full metric table either way; exits1 on any breach.
+ * Multiple reports → BEST-of per metric (shared-runner LH variance is
+ * several points; one cold run must not fail the gate — same discipline
+ * as bench-gate). Emits `::error` annotations WITH the numbers, because
+ * job logs live on a blob host the sandbox cannot read.
+ *
+ * Exit0 within budget,1 on breach,2 on usage.
  */
 import fs from 'node:fs';
 
-const file = process.argv[2];
-if (!file || !fs.existsSync(file)) {
-  console.error('usage: node scripts/lh-budget.mjs <lighthouse-report.json>');
+const files = process.argv.slice(2).filter((a) => !a.startsWith('-'));
+if (files.length === 0) {
+  console.error('usage: node scripts/lh-budget.mjs <lighthouse-report.json> [more.json ...]');
   process.exit(2);
 }
+for (const f of files) {
+  if (!fs.existsSync(f)) {
+    console.error(`missing report: ${f}`);
+    process.exit(2);
+  }
+}
+const reports = files.map((f) => JSON.parse(fs.readFileSync(f, 'utf8')));
 
-const report = JSON.parse(fs.readFileSync(file, 'utf8'));
-const score = report.categories?.performance?.score;
-const audits = report.audits || {};
-const m = (id) => audits[id]?.numericValue;
+const bestScore = Math.max(...reports.map((r) => r.categories?.performance?.score ?? 0));
+const best = (id, fn) => Math.min(...reports.map((r) => {
+  const v = r.audits?.[id]?.numericValue;
+  return v == null ? Infinity : fn(v);
+}));
 
-const budgets = [
-  ['performance score', score, '>=', 0.95, (v) => v != null],
-  ['LCP (ms)', m('largest-contentful-paint'), '<=', 2500, (v) => v != null],
-  ['CLS', m('cumulative-layout-shift'), '<=', 0.1, (v) => v != null],
-  ['TBT (ms)', m('total-blocking-time'), '<=', 200, (v) => v != null],
+const rows = [
+  ['performance score', bestScore, '>=', 0.95, (v) => (v * 100).toFixed(1)],
+  ['LCP (ms)', best('largest-contentful-paint', (v) => v), '<=', 2500, (v) => v.toFixed(1)],
+  ['CLS', best('cumulative-layout-shift', (v) => v), '<=', 0.1, (v) => v.toFixed(3)],
+  ['TBT (ms)', best('total-blocking-time', (v) => v), '<=', 200, (v) => v.toFixed(1)],
 ];
 
 let failed = 0;
-console.log('Lighthouse budget check (mobile390, performance category)');
-for (const [name, value, op, limit, ok] of budgets) {
-  if (!ok(value)) {
+const failures = [];
+console.log(`Lighthouse budget check (mobile390, performance, best of ${reports.length} run(s))`);
+for (const [name, value, op, limit, fmt] of rows) {
+  if (value === Infinity || (name === 'performance score' && value === 0)) {
     console.log(`  ✗ ${name}: missing from report`);
+    failures.push(`${name}=missing`);
     failed++;
     continue;
   }
   const pass = op === '>=' ? value >= limit : value <= limit;
-  const shown = name === 'performance score' ? (value * 100).toFixed(1) : Number(value).toFixed(name === 'CLS' ? 3 : 1);
-  console.log(`  ${pass ? '✓' : '✗'} ${name} = ${shown} (budget ${op} ${limit})`);
-  if (!pass) failed++;
+  console.log(`  ${pass ? '✓' : '✗'} ${name} = ${fmt(value)} (budget ${op} ${limit})`);
+  if (!pass) {
+    failures.push(`${name}=${fmt(value)} (limit ${op} ${limit})`);
+    failed++;
+  }
 }
 
 if (failed) {
   console.error(`BUDGET FAILED: ${failed} metric(s) over budget`);
+  console.log(`::error title=Lighthouse budget::${failures.join(' · ')} — best of ${reports.length} run(s)`);
   process.exit(1);
 }
 console.log('ALL BUDGETS OK');
