@@ -13,14 +13,19 @@ import { createHmac, randomBytes } from 'node:crypto';
 
 const N = Number(process.argv[2] || 500);
 const CONC = Number(process.argv[3] || 8);
+const JSON_OUT = process.argv.includes('--json');
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ff-httpbench-'));
 process.env.DATA_DIR = path.join(tmp, 'data');
 process.env.DB_PATH = path.join(tmp, 'x.db');
-process.env.RATE_LIMIT_IP = '999';
-process.env.RATE_LIMIT_VALIDATE = '999';
-process.env.RATE_LIMIT_GLOBAL = '999';
-process.env.RATE_LIMIT_AUTH = '999';
+// every limiter off: the bench issues ~N*2+warmup requests from one IP in
+// under a minute — default budgets (global300/min, ip60/min, validate120/min)
+// would429 mid-run (BUG-030).
+process.env.RATE_LIMIT_IP = '1000000';
+process.env.RATE_LIMIT_VALIDATE = '1000000';
+process.env.RATE_LIMIT_GLOBAL = '1000000';
+process.env.RATE_LIMIT_AUTH = '1000';
+process.env.RATE_LIMIT_FED = '1000000';
 
 const { loadConfig } = await import('../../server/src/config.js');
 const { createApp } = await import('../../server/src/app.js');
@@ -85,9 +90,20 @@ const report = (name, arr) => {
   console.log(`  ${name.padEnd(14)} p50 ${fmt(pct(arr, 50)).padStart(7)}  p95 ${fmt(pct(arr, 95)).padStart(7)}  p99 ${fmt(pct(arr, 99)).padStart(7)}  mean ${fmt(mean).padStart(7)}  (${arr.length} req)`);
 };
 
-console.log(`\n▶ HTTP validate bench (Node ${process.version}) — N=${N}, conc=${CONC}\n`);
-report('sequential', seq);
-report(`conc ${CONC}`, par);
+if (JSON_OUT) {
+  const stats = (arr) => ({
+    p50: pct(arr, 50),
+    p95: pct(arr, 95),
+    p99: pct(arr, 99),
+    mean: arr.reduce((a, b) => a + b, 0) / arr.length,
+    n: arr.length,
+  });
+  console.log(JSON.stringify({ node: process.version, n: N, conc: CONC, seq: stats(seq), par: stats(par) }));
+} else {
+  console.log(`\n▶ HTTP validate bench (Node ${process.version}) — N=${N}, conc=${CONC}\n`);
+  report('sequential', seq);
+  report(`conc ${CONC}`, par);
+}
 
 server.close();
 ctx.builds?.stop?.();

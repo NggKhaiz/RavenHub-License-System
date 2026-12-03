@@ -55,6 +55,37 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npm run build
+      - name: Weight budget (dist ≤5MB, pagefind sane)
+        run: node scripts/docs-weight.mjs docs-site/dist
+
+  # Phase 5 — perf regression gate (§7.4: >15% slower than the fa32f1b
+  # reference = fail). Separate job so a runner-jitter red never pollutes
+  # the test gate; the repo has no required checks, so nothing blocks a
+  # merge — the red is the alarm. Best-of3 kills cold-start noise.
+  bench:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install
+        run: npm ci --no-audit --no-fund
+      - name: Bench http-validate ×3 (best-of)
+        run: |
+          node test/bench/http-validate.mjs 500 8 --json > bench1.json
+          node test/bench/http-validate.mjs 500 8 --json > bench2.json
+          node test/bench/http-validate.mjs 500 8 --json > bench3.json
+      - name: Regression gate vs baseline
+        run: node scripts/bench-gate.mjs bench1.json bench2.json bench3.json
+      - name: Upload bench runs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bench-runs
+          path: bench*.json
+          retention-days: 7
 
   # Phase 4e — landing performance gate (mobile390, perf ≥95).
   # Chrome ships with ubuntu-latest; serve the repo root so /site/ and

@@ -182,6 +182,14 @@ CREATE TABLE IF NOT EXISTS builds (
   finished_at INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_builds_status ON builds(status, created_at);
+CREATE INDEX IF NOT EXISTS idx_builds_status ON builds(status, created_at);
+-- Phase5 hot-plan indexes: /api/stats + /api/ceo count validations by ts
+-- range + action filter (was full audit scan; (ts, action) = covering, the
+-- planner seeks ts> and filters action inside — measured against a50k-row
+-- sample, it does NOT seek on a LIKE prefix), license dashboard counts by
+-- status+expiry (was full licenses scan). Additive, IF NOT EXISTS.
+CREATE INDEX IF NOT EXISTS idx_audit_ts_action ON audit(ts, action);
+CREATE INDEX IF NOT EXISTS idx_licenses_status_expiry ON licenses(status, expires_at);
 
 CREATE TABLE IF NOT EXISTS fed_state (
   slug       TEXT PRIMARY KEY,

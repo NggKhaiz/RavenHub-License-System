@@ -1,7 +1,7 @@
 # FOXFORGE BUGS-LOG — Nhật ký bug logic (Phase 1+)
 
 > Kỷ luật: mọi bug tìm được khi audit/sweep → ghi tại đây → repro test RED → fix → GREEN → gates.
-> Trạng thái: **Phase 1 ✅ (BUG-001..022)** · **Phase 2 ✅ (BUG-023..027)** · **Phase 3 ✅ (0 bug mới)** · **Phase 4 ✅ (BUG-028..029)** — mọi entry VERIFIED · repro RED→GREEN
+> Trạng thái: **Phase 1 ✅ (BUG-001..022)** · **Phase 2 ✅ (BUG-023..027)** · **Phase 3 ✅ (0 bug mới)** · **Phase 4 ✅ (BUG-028..029)** · **Phase 5 ✅ (BUG-030)** — mọi entry VERIFIED · repro RED→GREEN
 
 ## Định dạng mục
 
@@ -234,3 +234,11 @@ _(các bug tiếp theo append tại đây)_
 - **Fix**: node/go/rust — status **400 → NOT LICENSED + reason từ body + exit1**; còn non-200 khác → exit2. Lua stub test không đổi (shape200).
 - **Regression test**: `examples.test.js` — key sai `FOX-0000000000000000-00000000` phải exit **1** + `NOT LICENSED` (trước RED: exit2).
 - **Trạng thái**: FIXED → VERIFIED (examples3/3).
+
+### BUG-030 · test/bench · http-validate dính429 giữa run (rate-limit env cũ)
+- **Phát hiện**: Phase5 chạy bench lần đầu · 2026-12-02
+- **Mô tả**: `http-validate.mjs` set RATE_LIMIT_GLOBAL/IP/VALIDATE=999 nhưng run N=500 (seq) +500 (conc) +50 warmup +seed ≈1060 req từ1 IP trong <60s → vượt999 → `validate429 RATE_LIMITED` giữa conc wave, run chết.
+- **Root cause**: bench viết hồi global limiter còn300 mặc định mà limit999 được chọn theo "safe cho N=500 seq" — không tính tổng seq+conc+warmup; sau đó limiter/env đã tiến hóa (validate budget `v4:ip`, global per-IP) mà bench không sync. **Bài học**: bench script phải tắt TOÀN BỘ limiter (10⁶) bất kể N.
+- **Fix**: env set `RATE_LIMIT_{IP,VALIDATE,GLOBAL,FED}=1000000`, AUTH=1000 (giống test/load/server.js) + ghi chú trong comment.
+- **Regression test**: chính bench là test (job CI `bench` chạy3× —429 sẽ làm JSON hỏng/exit≠0 → gate fail); phase5 suite unaffected.
+- **Trạng thái**: FIXED → VERIFIED (bench pass: seq1.10ms / conc8 7.30ms).

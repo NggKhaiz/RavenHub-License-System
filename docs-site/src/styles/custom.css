@@ -78,3 +78,10 @@ h2,
 h3 {
   text-wrap: balance;
 }
+
+/* ── Phase5 detect fix: Starlight TOC links ship line-height1.25 — fine
+   for one line, but FAQ's long headings wrap to two lines (tight-leading
+   ×4). Attribute selector on the inline --depth style: no hashed classes. ── */
+html a[style*='--depth'] {
+  line-height: 1.4;
+}

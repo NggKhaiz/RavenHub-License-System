@@ -121,14 +121,15 @@ Mọi phase kết thúc bằng **BUG SWEEP** trước khi sang phase sau:
 
 ---
 
-## Phase 5 — PERFORMANCE REGRESSION GATE
+## Phase 5 — PERFORMANCE REGRESSION GATE ✅ (2026-12-02)
 
-- **Bench vào CI** (job riêng, không block merge): `http-validate` seq p50 + conc8 — so bảng `fa32f1b`, giảm >15% = fail (§7.4).
-- DB: `EXPLAIN QUERY PLAN` mọi query hot (validate/stats/audit) → thêm index nếu sequential scan; pragma re-check sau SQLite upgrade.
-- Candidate đã hoãn: async ECDSA (chỉ làm nếu bench thắng — luật ship-bench-winners).
-- Docs weight budget: dist ≤5MB (hiện 4.3MB), pagefind index không phình.
+- **Bench vào CI** ✅: job `bench` (test · docs · **bench** · lighthouse) — `http-validate --json` ×3, `scripts/bench-gate.mjs` best-of p50 vs `test/bench/baseline.json` (fa32f1b: seq1.51 / conc8 7.57, tolerance15% = §7.4) · fail → `::error` annotation + exit1 · report artifact7 ngày + step summary · job riêng nên đỏ không đụng test gate (repo không có required check → không block merge, đúng spec).
+- **Bench hiện tại (sandbox2026-12-02)**: seq p50 **1.10–1.52ms** · conc8 p50 **7.30–7.58ms** — so fa32f1b (1.51 / 7.57): seq **−27% ở run tốt** · conc8 ~ngang, tất cả ≤ gate ✓. (Run-to-run variance ±30% trên box shared → best-of3 trong job.)
+- **EXPLAIN QUERY PLAN** ✅ `phase5.test.js` **5/5**: licenseByKey + appBySlug = SEARCH USING INDEX (UNIQUE) · metrics validations24h = SEARCH COVERING `idx_audit_ts_action` · countActive = SEARCH COVERING `idx_licenses_status_expiry` · audit tail = PK, không TEMP B-TREE · drift guard (SQL phải còn nguyên trong source). **2 index mới** (additive, IF NOT EXISTS): `audit(ts, action)` + `licenses(status, expires_at)` — trước = full scan. Lesson: planner KHÔNG seek theo `LIKE prefix` ở sample50k → index theo **ts range** là đúng shape.
+- **async ECDSA: ĐÓNG** — bench-refused từ `fa32f1b`-era (sync47.9µs < promisified52.5µs effective conc8, STANDARDS "bench-refused async sign") · số bench mới không cho thấy ECDSA là bottleneck → không refactor (luật ship-bench-winners).
+- **Docs weight** ✅: `scripts/docs-weight.mjs` trong job `docs` — dist ≤5MB (hiện **4.31MB**) · pagefind ≤1.5MB (0.63MB) · index ≤40 trang (9).
 
-**Exit:** bench table cập nhật · không regression · gates xanh.
+**Exit:** bench table cập nhật ✅ · không regression ✅ (gate actively soi) · gates xanh ✅.
 
 ---
 
