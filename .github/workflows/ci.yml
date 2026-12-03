@@ -5,6 +5,7 @@ name: CI
 on:
   push:
     branches: [arena/9b2e8e67-ravenhub-license-system, main]
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
@@ -124,3 +125,32 @@ jobs:
           name: lighthouse-report
           path: lighthouse*.json
           retention-days: 7
+
+  # Phase 6 — Docker image build test (build ONLY, never push: paid
+  # registries are off-limits on the0đ plan). Also boots the container
+  # and waits for the HEALTHCHECK contract (/api/health → online).
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build image (no push)
+        run: docker build -t foxforge:ci .
+      - name: Boot + health contract
+        run: |
+          docker run -d --name ff -p 5001:5000 foxforge:ci
+          for i in $(seq 1 45); do
+            if curl -sf http://127.0.0.1:5001/api/health | grep -q '"status":"online"'; then
+              echo "healthy after ${i}s"
+              docker stop ff
+              exit 0
+            fi
+            if [ "$(docker inspect -f '{{.State.Running}}' ff 2>/dev/null)" != "true" ]; then
+              echo "::error title=Docker::container exited before health"
+              docker logs ff
+              exit 1
+            fi
+            sleep 1
+          done
+          echo "::error title=Docker::/api/health never returned online"
+          docker logs ff
+          exit 1

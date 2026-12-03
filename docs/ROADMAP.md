@@ -14,7 +14,7 @@
 | Server (validate, auth, CRM, federation, builds, audit chain) | ✅ 179 tests / 178 pass / 1 skip |
 | Engines Lua·JS·Go·Rust + SDK Node·Lua | ✅ (Go/Rust fail-closed khi thiếu toolchain) |
 | Panel + landing + docs (Starlight → GitHub Pages) | ✅ gates: detect 0 · copy-lint 0/0 · load ✅ RSS ≤117/120MB |
-| CI (Pages deploy) | ✅ `pages.yml` · **CI test chưa có** → Phase 0 |
+| CI (Pages deploy) | ✅ `pages.yml` + CI5 job (test · docs+weight · bench · lighthouse · docker) · tag `v*` trigger |
 | `main` còn bản history cũ (secret đã dead nhưng content v1) | ⛔ chờ sync — blocker duy nhất của v1.0 ship |
 
 **Chưa có:** sweep bug logic có hệ thống · coverage gaps (refresh/logout/keys-patch/federation edges) · crash-recovery tests · soak dài · backup/restore runbook · release tag.
@@ -136,12 +136,12 @@ Mọi phase kết thúc bằng **BUG SWEEP** trước khi sang phase sau:
 ## Phase 6 — OPS & LONGEVITY (0đ, bền vững)
 
 - **Backup/restore** ✅ **(2026-12-02)**: `GET /api/backup` (VACUUM INTO + sealed secrets + artifacts → bundle gzip+sha256) · `POST /api/restore` (validate fail-closed → atomic swap → exit cho Render restart) · nút **Settings → Backup & restore** · roundtrip drill child-process pass (7/7) · flow `backup → push → deploy → restore` trong [`DEPLOY.md`](DEPLOY.md) §4a. *(Cron/script shell như kế hoạch gốc KHÔNG khả thi trên free — không có shell; API thay thế.)*
-- **Backup/ops docs**: [`OPERATIONS.md`](OPERATIONS.md) — còn lại (runbook monitor + incident).
+- **Backup/ops docs** ✅: [`OPERATIONS.md`](OPERATIONS.md) — monitoring · redeploy checklist · incident runbook A-F · release §4.
 - Monitoring: UptimeRobot free ping `/api/health` + alert RSS; `GET /api/stats` làm dashboard nhẹ.
-- Release engineering: `CHANGELOG.md` per tag · CI on tag (test + docs) · Docker image build test (không push registry trả phí).
+- Release engineering ✅ **(2026-12-02)**: [`CHANGELOG.md`](../CHANGELOG.md) (Keep a Changelog, v1.0.0 entry — BUG-XXX gắn fix) · CI trigger `tags: v*` (test + docs + bench + lighthouse + docker) · job `docker`: `docker build` + boot container + chờ HEALTHCHECK `/api/health` → online (build ONLY, không push registry — local không có docker nên gate chạy trên runner).
 - ~~Render free-tier: xác nhận disk persistence~~ → **đã xác nhận free KHÔNG có disk** (mất data mỗi redeploy) → dùng backup/restore ở trên; upgrade chỉ khi cần disk thật.
 
-**Exit:** `OPERATIONS.md` + backup drill pass ✅ (drill = roundtrip test) · runbook test thực tế (monitor + release — còn lại).
+**Exit:** `OPERATIONS.md` ✅ · backup drill ✅ (roundtrip7/7) · release engineering ✅ (CHANGELOG + tag-CI + docker build+health) · **còn lại = việc user**: UptimeRobot free monitor + chạy tag `v1.0.0` khi quyết định release.
 
 ---
 
