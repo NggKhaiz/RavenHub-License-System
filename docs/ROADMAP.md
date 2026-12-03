@@ -129,7 +129,7 @@ Mọi phase kết thúc bằng **BUG SWEEP** trước khi sang phase sau:
 - **async ECDSA: ĐÓNG** — bench-refused từ `fa32f1b`-era (sync47.9µs < promisified52.5µs effective conc8, STANDARDS "bench-refused async sign") · số bench mới không cho thấy ECDSA là bottleneck → không refactor (luật ship-bench-winners).
 - **Docs weight** ✅: `scripts/docs-weight.mjs` trong job `docs` — dist ≤5MB (hiện **4.31MB**) · pagefind ≤1.5MB (0.63MB) · index ≤40 trang (9).
 
-**Exit:** bench table cập nhật ✅ · không regression ✅ (gate actively soi) · gates xanh ✅.
+**Exit:** bench table cập nhật ✅ · không regression ✅ (gate actively soi) · gates xanh ✅ · **CI4 job xanh** (test · docs+weight · bench · lighthouse best-of2).
 
 ---
 
