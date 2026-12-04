@@ -151,7 +151,6 @@ func TestAuthHappyPath(t *testing.T) {
 	if loginBody["username"] != "boss" || loginBody["totpEnabled"] != false {
 		t.Fatalf("login body %v", loginBody)
 	}
-	loginCookie := strings.Split(strings.SplitN(rec5.Header().Get("Set-Cookie"), ";", 2)[0], "=", 2)[1]
 
 	// wrong password →401
 	rec6 := do(t, s, "POST", "/api/auth/login",
