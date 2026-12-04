@@ -386,8 +386,11 @@ func (s *Service) UpdateCustomer(id int64, patch map[string]any) (map[string]any
 	}
 	now := time.Now().UnixMilli()
 	err = txWrap(s.db, func(tx *sql.Tx) error {
+		// updated_at placeholder must be in SET — an extra arg silently
+		// binds over WHERE (driver binds first-n) → zero-row no-op
 		args := append(append([]any{}, values...), now, id)
-		if _, err := tx.Exec("UPDATE customers SET "+strings.Join(set, ", ")+" WHERE id = ?", args...); err != nil {
+		q := "UPDATE customers SET " + strings.Join(set, ", ") + ", updated_at = ? WHERE id = ?"
+		if _, err := tx.Exec(q, args...); err != nil {
 			return err
 		}
 		_, err := s.audit.RecordInTx(tx, "admin", "customer.update", fmt.Sprintf("%d", id),
