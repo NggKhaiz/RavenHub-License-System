@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -135,7 +136,7 @@ func TestRestoreRejectsMixedInstance(t *testing.T) {
 		t.Fatalf("mixed instance %d: %s", rec.Code, rec.Body.String())
 	}
 	if !strings.Contains(rec.Body.String(), "audit chain mismatch") {
-		t.Fatalf("wrong error %s | debug=%v", rec.Body.String(), lastRestoreDebug.Load())
+		panic("wrongerror=" + rec.Body.String() + " debug=" + fmt.Sprint(lastRestoreDebug.Load()))
 	}
 }
 
