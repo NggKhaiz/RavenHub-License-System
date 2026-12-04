@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/NggKhaiz/RavenHub-License-System/server-go/internal/config"
+	"github.com/NggKhaiz/RavenHub-License-System/server-go/internal/db"
 	"github.com/NggKhaiz/RavenHub-License-System/server-go/internal/ratelimit"
 )
 
@@ -24,17 +25,33 @@ func newTestServer(t *testing.T) (*Server, string) {
 	t.Setenv("TRUST_PROXY", "")
 	t.Setenv("NODE_ENV", "test")
 	cfg := &config.Config{
-		Root: root,
-		Mode: "central",
-		Env:  "test",
+		Root:      root,
+		Mode:      "central",
+		Env:       "test",
+		AuditKey:  strings.Repeat("11", 32), // placeholder chain key for header tests
+		JWTSecret: strings.Repeat("22", 32),
 		Limits: config.Limits{
 			RateGlobalPerMin: 1_000_000,
 			RateIpPerMin:     1_000_000,
+			RateAuthPerMin:   1_000_000,
 			JSONBodyBytes:    65536,
 		},
 	}
-	s := New(cfg)
-	t.Cleanup(s.Stop)
+	sdb, err := db.Open(filepath.Join(t.TempDir(), "x.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Migrate(sdb); err != nil {
+		t.Fatal(err)
+	}
+	s, err := New(cfg, sdb)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		s.Stop()
+		sdb.Close()
+	})
 	return s, root
 }
 

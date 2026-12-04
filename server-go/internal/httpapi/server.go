@@ -5,6 +5,7 @@ package httpapi
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -16,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/NggKhaiz/RavenHub-License-System/server-go/internal/audit"
 	"github.com/NggKhaiz/RavenHub-License-System/server-go/internal/config"
 	"github.com/NggKhaiz/RavenHub-License-System/server-go/internal/ratelimit"
 )
@@ -71,29 +73,51 @@ func wrap(h Handler) http.Handler {
 // Server wires config + services for the Go port.
 type Server struct {
 	Cfg        *config.Config
+	DB         *sql.DB
+	Audit      *audit.Service
 	startedAt  time.Time
 	rateGlobal *ratelimit.Limiter
 	rateIP     *ratelimit.Limiter
+	rateAuth   *ratelimit.Limiter
+	rateValidate *ratelimit.Limiter
+	rateFed    *ratelimit.Limiter
+	rateAdmin  *ratelimit.Limiter
 	mux        *http.ServeMux
 }
 
 // New builds the handler tree in the same order as Node createApp.
-func New(cfg *config.Config) *Server {
+func New(cfg *config.Config, sdb *sql.DB) (*Server, error) {
+	chain, err := audit.New(sdb, cfg.AuditKey)
+	if err != nil {
+		return nil, err
+	}
 	s := &Server{
-		Cfg:        cfg,
-		startedAt:  time.Now(),
-		rateGlobal: ratelimit.New(cfg.Limits.RateGlobalPerMin),
-		rateIP:     ratelimit.New(cfg.Limits.RateIpPerMin),
-		mux:        http.NewServeMux(),
+		Cfg:          cfg,
+		DB:           sdb,
+		Audit:        chain,
+		startedAt:    time.Now(),
+		rateGlobal:   ratelimit.New(cfg.Limits.RateGlobalPerMin),
+		rateIP:       ratelimit.New(cfg.Limits.RateIpPerMin),
+		rateAuth:     ratelimit.New(cfg.Limits.RateAuthPerMin),
+		rateValidate: ratelimit.New(cfg.Limits.RateValidatePerMin),
+		rateFed:      ratelimit.New(cfg.Limits.RateFedPerMin),
+		rateAdmin:    ratelimit.New(cfg.Limits.RateIpPerMin),
+		mux:          http.NewServeMux(),
 	}
 	s.routes()
-	return s
+	s.registerAuth()
+	return s, nil
 }
 
 // Stop releases background resources.
 func (s *Server) Stop() {
 	s.rateGlobal.Stop()
 	s.rateIP.Stop()
+	s.rateAuth.Stop()
+	s.rateValidate.Stop()
+	s.rateFed.Stop()
+	s.rateAdmin.Stop()
+	s.Audit.Stop()
 }
 
 func (s *Server) routes() {

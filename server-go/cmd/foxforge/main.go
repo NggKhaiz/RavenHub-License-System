@@ -43,7 +43,10 @@ func run() error {
 		return err
 	}
 
-	api := httpapi.New(cfg)
+	api, err := httpapi.New(cfg, sdb)
+	if err != nil {
+		return err
+	}
 	defer api.Stop()
 
 	srv := &http.Server{
