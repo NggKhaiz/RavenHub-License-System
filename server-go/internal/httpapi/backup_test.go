@@ -68,6 +68,13 @@ func TestBackupRestoreRoundtrip(t *testing.T) {
 	// restore.apply inside the (restored) audit trail
 	var n int
 	if err := s.DB.QueryRow("SELECT COUNT(*) FROM audit WHERE action='restore.apply'").Scan(&n); err != nil || n != 1 {
+		// breadcrumbs for CI-only debugging
+		if fi, e := os.Stat(s.Cfg.DBPath); e == nil {
+			t.Logf("dbPath=%s size=%d", s.Cfg.DBPath, fi.Size())
+		} else {
+			t.Logf("dbPath=%s MISSING: %v", s.Cfg.DBPath, e)
+		}
+		t.Logf("dbPath=%s err=%v", s.Cfg.DBPath, err)
 		t.Fatalf("restore.apply rows=%d err=%v", n, err)
 	}
 	// build artifact survived

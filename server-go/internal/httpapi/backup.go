@@ -44,8 +44,22 @@ const (
 	restoreBodyLimit   = 64 << 20          // Node express.json({limit:'64mb'})
 )
 
-// SAFE_REL — Node path-safety regex for builds/ entries.
+// SAFE_REL — Node path-safety regex for builds/ entries, PLUS an explicit
+// dot-segment rejection: Node's regex allows ".." (BUG-034 traversal) — Go
+// is strictly safer here (deviation, security-first).
 var safeRelRE = regexp.MustCompile(`^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$`)
+
+func safeRel(name string) bool {
+	if !safeRelRE.MatchString(name) {
+		return false
+	}
+	for _, seg := range strings.Split(name, "/") {
+		if seg == "." || seg == ".." || seg == "" {
+			return false
+		}
+	}
+	return true
+}
 
 type bundleFile struct {
 	B64     string `json:"b64"`
@@ -408,6 +422,7 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) error {
 	}
 	for _, n := range []string{"db", "secrets", "master"} {
 		if _, ok := b.Files[n]; !ok {
+			fmt.Fprintf(os.Stderr, "[restore-debug] missing %s\n", n)
 			return errf("INVALID_FORMAT", http.StatusBadRequest, fmt.Errorf("missing %s", n))
 		}
 	}
@@ -416,8 +431,9 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) error {
 	decoded := map[string][]byte{}
 	for name, meta := range b.Files {
 		isCore := name == "db" || name == "secrets" || name == "master"
-		isBuild := strings.HasPrefix(name, "builds/") && safeRelRE.MatchString(strings.TrimPrefix(name, "builds/"))
+		isBuild := strings.HasPrefix(name, "builds/") && safeRel(strings.TrimPrefix(name, "builds/"))
 		if !isCore && !isBuild {
+			fmt.Fprintf(os.Stderr, "[restore-debug] illegal name %q\n", name)
 			return errf("INVALID_FORMAT", http.StatusBadRequest, fmt.Errorf("illegal file name: %s", name))
 		}
 		raw, err := ungzB64(meta.B64)
@@ -459,10 +475,12 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) error {
 
 	// 3) validate staged db (forward migrate + required tables) + secrets pair
 	if err := s.validateStaged(stageDb); err != nil {
+		fmt.Fprintf(os.Stderr, "[restore-debug] validateStaged: %v\n", err)
 		return err
 	}
 	secrets, err := openSecretsBytes(decoded["secrets"], decoded["master"])
 	if err != nil {
+		fmt.Fprintf(os.Stderr, "[restore-debug] secrets: %v\n", err)
 		return errf("INVALID_FORMAT", http.StatusBadRequest, err)
 	}
 	jwtHex, _ := secrets["jwtSecret"].(string)
@@ -472,12 +490,14 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) error {
 
 	// 4) db must belong to THESE secrets (audit chain ↔ jwtSecret binding)
 	auditKey := deriveAuditKeyHex(jwtHex)
-	stagedChain, err := openAudit(stageDb, auditKey)
+	stagedChain, stagedDB, err := openAudit(stageDb, auditKey)
 	if err != nil {
+		fmt.Fprintf(os.Stderr, "[restore-debug] openAudit: %v\n", err)
 		return errf("INVALID_FORMAT", http.StatusBadRequest, err)
 	}
 	ok, _, brokenAt := stagedChain.Verify()
 	if !ok {
+		fmt.Fprintf(os.Stderr, "[restore-debug] chain mismatch brokenAt=%d\n", brokenAt)
 		return errf("INVALID_FORMAT", http.StatusBadRequest,
 			fmt.Errorf("audit chain mismatch (brokenAt=%d) — db/secrets from different instances", brokenAt))
 	}
@@ -485,9 +505,16 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) error {
 	if _, err := stagedChain.Record("admin", "restore.apply", actorOf(r), map[string]any{
 		"from": b.CreatedAt,
 	}); err != nil {
+		stagedChain.Stop()
+		stagedDB.Close()
 		return err
 	}
+	// checkpoint + close BEFORE the swap: an open handle would keep a stale
+	// -wal alive after rename (disk I/O error on the reopened pool)
 	stagedChain.Stop()
+	if err := stagedDB.Close(); err != nil {
+		return err
+	}
 
 	// stage build artifacts (path-safe names already verified)
 	buildNames := []string{}
@@ -598,15 +625,17 @@ func migrateStaged(sdb *sql.DB) error {
 }
 
 // openAudit — audit chain over an arbitrary db file (staged validation).
-func openAudit(path, auditKeyHex string) (*audit.Service, error) {
+// Returns the underlying *sql.DB so the caller can close it (checkpoint)
+// before renaming the file.
+func openAudit(path, auditKeyHex string) (*audit.Service, *sql.DB, error) {
 	sdb, err := db.Open(path)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	chain, err := audit.New(sdb, auditKeyHex)
 	if err != nil {
 		sdb.Close()
-		return nil, err
+		return nil, nil, err
 	}
-	return chain, nil
+	return chain, sdb, nil
 }
