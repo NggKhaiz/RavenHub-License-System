@@ -159,6 +159,9 @@ func cleanAmount(v any) (int64, error) {
 }
 
 func cleanTitle(v any) (string, error) {
+	if v == nil {
+		return "", fail("INVALID_ARGUMENT", "title 1..160")
+	}
 	s, ok := v.(string)
 	if !ok {
 		s = fmt.Sprintf("%v", v)
