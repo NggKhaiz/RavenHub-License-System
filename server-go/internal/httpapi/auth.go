@@ -145,7 +145,7 @@ func (s *Server) authGuard(h Handler) Handler {
 	}
 }
 
-type ctxKeyUser{}
+type ctxKeyUser struct{}
 
 func withUser(ctx context.Context, payload map[string]any) context.Context {
 	return context.WithValue(ctx, ctxKeyUser{}, payload)
