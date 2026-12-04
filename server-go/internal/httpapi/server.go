@@ -73,17 +73,19 @@ func wrap(h Handler) http.Handler {
 
 // Server wires config + services for the Go port.
 type Server struct {
-	Cfg        *config.Config
-	DB         *sql.DB
-	Audit      *audit.Service
-	startedAt  time.Time
-	rateGlobal *ratelimit.Limiter
-	rateIP     *ratelimit.Limiter
-	rateAuth   *ratelimit.Limiter
+	Cfg          *config.Config
+	DB           *sql.DB
+	Audit        *audit.Service
+	Lic          *licsvc.Service
+	startedAt    time.Time
+	rateGlobal   *ratelimit.Limiter
+	rateIP       *ratelimit.Limiter
+	rateAuth     *ratelimit.Limiter
 	rateValidate *ratelimit.Limiter
-	rateFed    *ratelimit.Limiter
-	rateAdmin  *ratelimit.Limiter
-	mux        *http.ServeMux
+	rateFed      *ratelimit.Limiter
+	rateAdmin    *ratelimit.Limiter
+	rateKeyFail  *ratelimit.Limiter
+	mux          *http.ServeMux
 }
 
 // New builds the handler tree in the same order as Node createApp.
