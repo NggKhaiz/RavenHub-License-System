@@ -87,7 +87,13 @@ func (l *Limiter) Check(key string) (ok bool, retryAfterSec, remaining int) {
 	}
 	if len(arr) >= l.limit {
 		l.hits[key] = arr
-		retryMs := arr[0] + l.windowMs - now
+		var retryMs int64
+		if len(arr) > 0 {
+			retryMs = arr[0] + l.windowMs - now
+		} else {
+			// limit <=0: fail-closed full window (never index empty arr)
+			retryMs = l.windowMs
+		}
 		if retryMs < 1000 {
 			retryMs = 1000
 		}

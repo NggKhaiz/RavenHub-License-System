@@ -26,12 +26,14 @@ func newAuthServer(t *testing.T) *Server {
 		JWTSecret:    strings.Repeat("cd", 32),
 		SessionPepper: "pepper-test",
 		Limits: config.Limits{
-			RateGlobalPerMin: 1_000_000,
-			RateIpPerMin:     1_000_000,
-			RateAuthPerMin:   1_000_000,
-			JWTTTLsec:        900,
-			RefreshTTLsec:    604800,
-			JSONBodyBytes:    65536,
+			RateGlobalPerMin:   1_000_000,
+			RateIpPerMin:       1_000_000,
+			RateAuthPerMin:     1_000_000,
+			RateValidatePerMin: 1_000_000,
+			RateFedPerMin:      1_000_000,
+			JWTTTLsec:          900,
+			RefreshTTLsec:      604800,
+			JSONBodyBytes:      65536,
 		},
 	}
 	sdb, err := db.Open(filepath.Join(t.TempDir(), "x.db"))

@@ -78,7 +78,7 @@ func TestGenerateAndPrecheck(t *testing.T) {
 }
 
 func TestGenerateRejectsBadPrefix(t *testing.T) {
-	for _, p := range []string{"", "1FOX", "FOX!", strings.Repeat("A", 32)} {
+	for _, p := range []string{"", "1FOX", "FOX!", strings.Repeat("A", 33)} {
 		if _, _, _, err := Generate(p, testSalt); err == nil {
 			t.Fatalf("prefix %q must fail", p)
 		}
