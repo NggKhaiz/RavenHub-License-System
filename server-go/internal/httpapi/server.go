@@ -129,13 +129,13 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// layer1: global budget
 	if ok, sec, _ := s.rateGlobal.Check("g:" + ratelimit.IPOf(r)); !ok {
 		rw.Header().Set("Retry-After", strconv.Itoa(sec))
-		writeJSON(rw, http.StatusLimited, map[string]string{"error": "RATE_LIMITED"})
+		writeJSON(rw, http.StatusTooManyRequests, map[string]string{"error": "RATE_LIMITED"})
 		return
 	}
 	// layer2: per-IP (anti-scan)
 	if ok, sec, _ := s.rateIP.Check("ip:" + ratelimit.IPOf(r)); !ok {
 		rw.Header().Set("Retry-After", strconv.Itoa(sec))
-		writeJSON(rw, http.StatusLimited, map[string]string{"error": "RATE_LIMITED"})
+		writeJSON(rw, http.StatusTooManyRequests, map[string]string{"error": "RATE_LIMITED"})
 		return
 	}
 	// layer3: JSON body parse (express.json parity — runs for every
