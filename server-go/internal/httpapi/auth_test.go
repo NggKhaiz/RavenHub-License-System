@@ -211,7 +211,7 @@ func TestBootstrapValidation(t *testing.T) {
 	s := newAuthServer(t)
 	for _, tc := range []struct{ body, want string }{
 		{`{"username":"BAD USER!","password":"Super-Secret-77321!"}`, "INVALID_FORMAT"},
-		{`{"username":"ok","password":"short"}`, "WEAK_PASSWORD"},
+		{`{"username":"okay","password":"short"}`, "WEAK_PASSWORD"},
 		{`{}`, "INVALID_FORMAT"},
 	} {
 		rec := do(t, s, "POST", "/api/auth/bootstrap", tc.body, nil)

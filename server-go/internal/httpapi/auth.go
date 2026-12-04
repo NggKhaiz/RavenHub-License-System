@@ -207,10 +207,10 @@ func (s *Server) issueSession(tx *sql.Tx, w http.ResponseWriter, username string
 
 // registerAuth mounts /api/auth/* (strict per-IP auth rate layer first).
 func (s *Server) registerAuth() {
-	rate := s.rateAuth
 	limiter := func(h Handler) Handler {
 		return func(w http.ResponseWriter, r *http.Request) error {
 			key := "auth:" + ratelimit.IPOf(r)
+			rate := s.rateAuth // resolved per request (tests may swap it)
 			if ok, sec, _ := rate.Check(key); !ok {
 				w.Header().Set("Retry-After", itoa(sec))
 				writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "RATE_LIMITED"})
