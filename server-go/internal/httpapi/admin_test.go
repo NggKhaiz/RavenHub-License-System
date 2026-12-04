@@ -34,13 +34,19 @@ func TestAppsKeysValidateFlow(t *testing.T) {
 	}
 
 	// create app (slug derived from name)
-	rec := do(t, s, "POST", "/api/apps", `{"name":"Demo App"}`, auth)
+	rec := do(t, s, "POST", "/api/apps", `{"name":"Demo App","defaultDevices":2}`, auth)
 	if rec.Code != 200 {
 		t.Fatalf("create app %d: %s", rec.Code, rec.Body.String())
 	}
 	body := decode(t, rec)
 	if body["slug"] != "demo-app" {
 		t.Fatalf("slug %v", body["slug"])
+	}
+	// defaultDevices must persist (device-slot budget for issued keys)
+	rec = do(t, s, "GET", "/api/apps", "", auth)
+	apps := decode(t, rec)["apps"].([]any)
+	if apps[0].(map[string]any)["default_devices"] != float64(2) {
+		t.Fatalf("default_devices %v", apps[0].(map[string]any)["default_devices"])
 	}
 
 	// duplicate slug →400 INVALID_FORMAT
