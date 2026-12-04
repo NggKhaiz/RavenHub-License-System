@@ -27,7 +27,7 @@ func newAuthServer(t *testing.T) *Server {
 		Root:         mustAbs(t, "../../.."),
 		Mode:         "central",
 		Env:          "test",
-		AuditKey:     strings.Repeat("ab", 32),
+		AuditKey:     deriveAuditKeyHex(strings.Repeat("cd", 32)), // production invariant: HKDF(jwtSecret)
 		JWTSecret:    strings.Repeat("cd", 32),
 		SessionPepper: "pepper-test",
 		Identity: &config.Identity{
@@ -45,7 +45,10 @@ func newAuthServer(t *testing.T) *Server {
 			JSONBodyBytes:      65536,
 		},
 	}
-	sdb, err := db.Open(filepath.Join(t.TempDir(), "x.db"))
+	dbPath := filepath.Join(t.TempDir(), "x.db")
+	cfg.DBPath = dbPath
+	cfg.DataDir = filepath.Dir(dbPath)
+	sdb, err := db.Open(dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}

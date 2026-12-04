@@ -97,19 +97,8 @@ type Server struct {
 
 // New builds the handler tree in the same order as Node createApp.
 func New(cfg *config.Config, sdb *sql.DB) (*Server, error) {
-	chain, err := audit.New(sdb, cfg.AuditKey)
-	if err != nil {
-		return nil, err
-	}
-	lic := licsvc.New(sdb, chain, cfg)
-	fs := fedsync.New(cfg.Fed, sdb, chain)
 	s := &Server{
 		Cfg:          cfg,
-		DB:           sdb,
-		Audit:        chain,
-		Lic:          lic,
-		Crm:          crm.New(sdb, chain),
-		Fedsync:      fs,
 		startedAt:    time.Now(),
 		rateGlobal:   ratelimit.New(cfg.Limits.RateGlobalPerMin),
 		rateIP:       ratelimit.New(cfg.Limits.RateIpPerMin),
@@ -121,7 +110,12 @@ func New(cfg *config.Config, sdb *sql.DB) (*Server, error) {
 		mux:          http.NewServeMux(),
 		stopCh:       make(chan struct{}),
 	}
+	if err := s.bindDB(sdb); err != nil {
+		return nil, err
+	}
+	fs := s.Fedsync
 	s.routes()
+	s.registerBackup()
 	s.registerAuth()
 	s.registerAdmin()
 	s.registerValidate()
@@ -146,6 +140,21 @@ func New(cfg *config.Config, sdb *sql.DB) (*Server, error) {
 		}
 	}
 	return s, nil
+}
+
+// bindDB — (re)bind db-backed services; used at boot and after a restore
+// swap (the file changed under us, so every handle must be rebuilt).
+func (s *Server) bindDB(sdb *sql.DB) error {
+	chain, err := audit.New(sdb, s.Cfg.AuditKey)
+	if err != nil {
+		return err
+	}
+	s.DB = sdb
+	s.Audit = chain
+	s.Lic = licsvc.New(sdb, chain, s.Cfg)
+	s.Crm = crm.New(sdb, chain)
+	s.Fedsync = fedsync.New(s.Cfg.Fed, sdb, chain)
+	return nil
 }
 
 // Stop releases background resources.
@@ -230,7 +239,10 @@ func (s *Server) parseJSONBody(w *headerWriter, r *http.Request) (*http.Request,
 	if !strings.HasPrefix(strings.ToLower(ct), "application/json") {
 		return r, true
 	}
-	limit := s.Cfg.Limits.JSONBodyBytes
+	limit := int64(s.Cfg.Limits.JSONBodyBytes)
+	if r.URL.Path == "/api/restore" {
+		limit = restoreBodyLimit // Node express.json({limit:'64mb'}) route override
+	}
 	body, err := io.ReadAll(io.LimitReader(r.Body, limit+1))
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "INTERNAL"})
