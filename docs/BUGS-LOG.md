@@ -242,3 +242,5 @@ _(các bug tiếp theo append tại đây)_
 - **Fix**: env set `RATE_LIMIT_{IP,VALIDATE,GLOBAL,FED}=1000000`, AUTH=1000 (giống test/load/server.js) + ghi chú trong comment.
 - **Regression test**: chính bench là test (job CI `bench` chạy3× —429 sẽ làm JSON hỏng/exit≠0 → gate fail); phase5 suite unaffected.
 - **Trạng thái**: FIXED → VERIFIED (bench pass: seq1.10ms / conc8 7.30ms).
+
+| BUG-031 | Set-Cookie header set inside tx before commit — on commit failure a500 carries a useless (not-in-DB) refresh cookie | httpapi issueSession/handleRefresh | cosmetic, fail-closed (cookie never validates) — client retries login; fix = set cookie after successful commit (slice7 polish) |

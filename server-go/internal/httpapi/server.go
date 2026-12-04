@@ -19,6 +19,7 @@ import (
 
 	"github.com/NggKhaiz/RavenHub-License-System/server-go/internal/audit"
 	"github.com/NggKhaiz/RavenHub-License-System/server-go/internal/config"
+	"github.com/NggKhaiz/RavenHub-License-System/server-go/internal/licsvc"
 	"github.com/NggKhaiz/RavenHub-License-System/server-go/internal/ratelimit"
 )
 
@@ -91,10 +92,12 @@ func New(cfg *config.Config, sdb *sql.DB) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
+	lic := licsvc.New(sdb, chain)
 	s := &Server{
 		Cfg:          cfg,
 		DB:           sdb,
 		Audit:        chain,
+		Lic:          lic,
 		startedAt:    time.Now(),
 		rateGlobal:   ratelimit.New(cfg.Limits.RateGlobalPerMin),
 		rateIP:       ratelimit.New(cfg.Limits.RateIpPerMin),
@@ -102,10 +105,13 @@ func New(cfg *config.Config, sdb *sql.DB) (*Server, error) {
 		rateValidate: ratelimit.New(cfg.Limits.RateValidatePerMin),
 		rateFed:      ratelimit.New(cfg.Limits.RateFedPerMin),
 		rateAdmin:    ratelimit.New(cfg.Limits.RateIpPerMin),
+		rateKeyFail:  ratelimit.New(15), // kf: failed-outcome budget (Node parity)
 		mux:          http.NewServeMux(),
 	}
 	s.routes()
 	s.registerAuth()
+	s.registerAdmin()
+	s.registerValidate()
 	return s, nil
 }
 
@@ -117,7 +123,9 @@ func (s *Server) Stop() {
 	s.rateValidate.Stop()
 	s.rateFed.Stop()
 	s.rateAdmin.Stop()
+	s.rateKeyFail.Stop()
 	s.Audit.Stop()
+	s.Lic.Stop()
 }
 
 func (s *Server) routes() {

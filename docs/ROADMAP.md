@@ -145,6 +145,22 @@ Mọi phase kết thúc bằng **BUG SWEEP** trước khi sang phase sau:
 
 ---
 
+## Phase 7 — GO REWRITE (server-go/) — ĐANG LÀM
+
+- **Quyết định (user,2026-12-04)**: rewrite TOÀN BỘ server bằng **Go** (chọn Go: compile nhanh, stdlib đủ, ít surprise khi CI-first) — một binary, RSS mục tiêu ~15MB thay ~117MB cho Render free. Node giữ nguyên làm **spec/reference** +246 test đang xanh (chưa xóa).
+- **Kỷ luật CI-first**: sandbox KHÔNG có Go toolchain (GitHub release-asset → objects.githubusercontent.com bị chặn) → mọi compiler/test message phải nổi thành **check-run annotation** (job log = blob host không đọc được). Loop: viết → push → chờ ~2ph → sửa từ annotation.
+- **Deps**: `mattn/go-sqlite3 v1.14.53` (zero-dep, cgo) · go.mod/go.sum pin từ CI notice · `golang.org/x/crypto` cho scrypt (slice2).
+- **Slices**:
+  - **slice1 ✅ `29d8053`**: config (sealed secrets + identity ECDSA) · db (schema+pragmas+Tx+Phase5 indexes) · ratelimit (BUG-022 XFF walk) · httpapi (headers→rate×2→body→routing, health, landing/panel/site static, /docs302,404 JSON/text, origin, method-parity) · main (fail-closed boot, timeouts, shutdown) · **14 tests** · CI job `go` xanh.
+  - **slice2 ✅ `fabfded`**: auth (bootstrap/login/logout/refresh/password/totp) + JWT/scrypt/TOTP + audit chain (HMAC-keyed, BUG-020) + auth E2E tests — CI6/6.
+  - slice3: apps/keys/validate (simple) — core license path.
+  - slice4: CRM + stats/ceo + audit read.
+  - slice5: handshake (ECDH/AEAD/ECDSA) + nonce + federation.
+  - slice6: builds + backup/restore + node sync.
+  - slice7: coverage parity (mọi endpoint ≥1 test Go) + docs.
+
+---
+
 ## Thứ tự & nhịp
 
 ```
