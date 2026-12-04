@@ -18,13 +18,12 @@ import (
 // Node ephemeral private key + its pubkey; HKDF outputs derived against
 // the slice3 peer key for salt=nonce, info=FF1|dir|{c2s,s2c}|demo.
 const nodeEphPriv = `-----BEGIN PRIVATE KEY-----
-MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgJ0z8MUyftJHCXlu2
-TyCQ9oUNM/lL6SVupW6fgRu0xQ2hRANCAATWmXBN16gHNU/f574hHRfKaFd+rXys
-nnTKX0nA3tObgn1lUsAzQmiXGc1NhjAbzeO4+N5IPu0CUtmIbcVzaMrIe
------END PRIVATE KEY-----
-`
+MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQggujJjLuX8wQWSfSG
+Ai5sNq9sh5lqkp56lVuSxH1PDX2hRANCAAReFlYBXVbMiijzXYTvBQhORYCAq3cI
+rMGoXZ8GlsebyYKUWu7/MWrNWpncrzNBEvkoMzcP4S0LUzqYs2vUNBQ6
+-----END PRIVATE KEY-----`
 
-const nodeEphPubB64 = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE1plwTdeoBzVP3+e+IR0XymhXfq18rJ0yl9JwN7Tm4J9ZVLAM0JolxnNTYYwG83juPjeSD7tAlLZiG3Fc2jKyHg=="
+const nodeEphPubB64 = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEXhZWAV1WzIoo812E7wUITkWAgKt3CKzBqF2fBpbHm8mClFru/zFqzVqZ3K8zQRL5KDM3D+EtC1M6mLNr1DQUOg=="
 
 const slice3PeerPEM = `-----BEGIN PUBLIC KEY-----
 MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEm2Ku8NEDeK7HXgaNI4vKAe9VVz9f
@@ -40,8 +39,8 @@ snJTMm54WC3dWV1Uz524KbvF0zFbvgiKni/Kx98i6HFTEIluteHgXgGG
 `
 
 const (
-	nodeKC2S = "1bbbf65bbda282be265377fa4eae6ee6fc1f7fde5824b2c17bc54e9c04f0ca32"
-	nodeKS2C = "a3f51bae878520abc080b808e906db1a99609eaf2efcddb0a7911078c10d3eff"
+	nodeKC2S = "49e4196de2c7cb433abcebcb576d5c1204f02115be2a3cdb56a385158dfc781a"
+	nodeKS2C = "073d6478ca55e3e9b13ed0899c80bc9fd7b6679d1946dc0693aa2fb525390fde"
 	hsNonce  = "aabbccddeeff00112233445566778899"
 )
 
