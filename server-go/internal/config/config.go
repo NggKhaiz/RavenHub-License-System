@@ -285,7 +285,7 @@ func loadSecrets(dataDir string, withIdentity bool) (map[string]any, string, err
 		return hex.EncodeToString(b)
 	})
 	if withIdentity {
-		if _, ok := secrets["identity"]; !ok || secrets["identity"] == nil {
+		if !hasIdentity(secrets) {
 			id, err := generateIdentity()
 			if err != nil {
 				return nil, "", err
@@ -358,6 +358,21 @@ type Config struct {
 	AuditKey     string // hex — HKDF anchor of the audit hash chain
 	SessionPepper string
 	Identity     *Identity
+}
+
+// hasIdentity reports whether secrets already carries an identity — as a
+// freshly-generated *Identity (first load) or as map[string]any (re-load
+// from the sealed file).
+func hasIdentity(secrets map[string]any) bool {
+	switch v := secrets["identity"].(type) {
+	case *Identity:
+		return v != nil && v.PrivateKeyPem != ""
+	case map[string]any:
+		s, _ := v["privateKeyPem"].(string)
+		return s != ""
+	default:
+		return false
+	}
 }
 
 // Load mirrors Node loadConfig({withIdentity}).
@@ -514,23 +529,29 @@ func Load(withIdentity bool) (*Config, error) {
 		SessionPepper: pepper,
 	}
 	if withIdentity {
-		id, ok := secrets["identity"].(map[string]any)
-		if !ok {
+		switch v := secrets["identity"].(type) {
+		case *Identity:
+			if v == nil || v.PrivateKeyPem == "" {
+				return nil, errors.New("[config] server identity missing — refusing to boot (fail-closed)")
+			}
+			cfg.Identity = v
+		case map[string]any:
+			priv, _ := v["privateKeyPem"].(string)
+			pub, _ := v["publicKeyPem"].(string)
+			if priv == "" {
+				return nil, errors.New("[config] server identity missing — refusing to boot (fail-closed)")
+			}
+			created := int64(0)
+			switch c := v["createdAt"].(type) {
+			case float64:
+				created = int64(c)
+			case int64:
+				created = c
+			}
+			cfg.Identity = &Identity{PrivateKeyPem: priv, PublicKeyPem: pub, CreatedAt: created}
+		default:
 			return nil, errors.New("[config] server identity missing — refusing to boot (fail-closed)")
 		}
-		priv, _ := id["privateKeyPem"].(string)
-		pub, _ := id["publicKeyPem"].(string)
-		if priv == "" {
-			return nil, errors.New("[config] server identity missing — refusing to boot (fail-closed)")
-		}
-		created := int64(0)
-		switch v := id["createdAt"].(type) {
-		case float64:
-			created = int64(v)
-		case int64:
-			created = v
-		}
-		cfg.Identity = &Identity{PrivateKeyPem: priv, PublicKeyPem: pub, CreatedAt: created}
 	}
 	return cfg, nil
 }
