@@ -196,10 +196,6 @@ func (s *Server) handleKeysGenerate(w http.ResponseWriter, r *http.Request) erro
 
 // handleKeysSubtree — /{id}/status | /{id}/reset-hwid.
 func (s *Server) handleKeysSubtree(w http.ResponseWriter, r *http.Request) error {
-	if r.Method != http.MethodPost {
-		notFound(w, r)
-		return nil
-	}
 	rest := strings.TrimPrefix(r.URL.Path, "/api/keys/")
 	parts := strings.Split(rest, "/")
 	if len(parts) != 2 || parts[0] == "" {
@@ -213,6 +209,10 @@ func (s *Server) handleKeysSubtree(w http.ResponseWriter, r *http.Request) error
 	}
 	switch parts[1] {
 	case "status":
+		if r.Method != http.MethodPost {
+			notFound(w, r)
+			return nil
+		}
 		var req struct {
 			Status string `json:"status"`
 		}
@@ -230,12 +230,20 @@ func (s *Server) handleKeysSubtree(w http.ResponseWriter, r *http.Request) error
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 		return nil
 	case "reset-hwid":
+		if r.Method != http.MethodPost {
+			notFound(w, r)
+			return nil
+		}
 		if err := s.Lic.ResetHwid(id); err != nil {
 			return licsvcErr(err)
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 		return nil
 	case "customer":
+		if r.Method != http.MethodPatch {
+			notFound(w, r)
+			return nil
+		}
 		// PATCH /api/keys/:id/customer — absent ≠ null (unlink requires
 		// an explicit null body value)
 		var raw map[string]json.RawMessage
