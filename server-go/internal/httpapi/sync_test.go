@@ -76,6 +76,11 @@ func TestNodeSyncFlow(t *testing.T) {
 		t.Fatalf("central issue %d", rec.Code)
 	}
 	centralKey := decode(t, rec)["created"].([]any)[0].(map[string]any)["key"].(string)
+	// prove the issued key validates on central before syncing it out
+	if rec := do(t, central, "POST", "/api/v1/validate",
+		`{"app":"sync-app","key":"`+centralKey+`"}`, nil); rec.Code != 200 {
+		t.Fatalf("central precheck %d: %s", rec.Code, rec.Body.String())
+	}
 	rec = do(t, central, "POST", "/api/federation/nodes",
 		`{"slug":"sync-app","name":"n1"}`, ctrAuth)
 	if rec.Code != 201 {
