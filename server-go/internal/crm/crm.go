@@ -669,7 +669,7 @@ func (s *Service) CeoSnapshot(m Metrics, mode string) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	ok, _, _, _ := s.audit.Verify()
+	ok, _, _ := s.audit.Verify()
 	return map[string]any{
 		"mode":           mode,
 		"customers":      counts,
