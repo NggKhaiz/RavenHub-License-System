@@ -135,7 +135,7 @@ func TestRestoreRejectsMixedInstance(t *testing.T) {
 		t.Fatalf("mixed instance %d: %s", rec.Code, rec.Body.String())
 	}
 	if !strings.Contains(rec.Body.String(), "audit chain mismatch") {
-		t.Fatalf("wrong error %s", rec.Body.String())
+		t.Fatalf("wrong error %s | debug=%v", rec.Body.String(), lastRestoreDebug.Load())
 	}
 }
 

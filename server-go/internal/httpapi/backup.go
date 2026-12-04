@@ -32,6 +32,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/NggKhaiz/RavenHub-License-System/server-go/internal/audit"
@@ -264,6 +265,16 @@ func actorOf(r *http.Request) string {
 // backupMu serializes restore swaps (only one admin op at a time).
 var backupMu sync.Mutex
 
+// lastRestoreDebug — breadcrumb of the last restore failure (in-process
+// tests surface it; production ignores it).
+var lastRestoreDebug atomic.Value
+
+func dbgRestore(f string, a ...any) {
+	msg := fmt.Sprintf(f, a...)
+	lastRestoreDebug.Store(msg)
+	fmt.Fprintln(os.Stderr, "[restore]", msg)
+}
+
 // registerBackup — /api/backup + /api/restore (JWT; rate = Node rateAdmin
 // bkp:{ip} bucket — rate checked before handler body work).
 func (s *Server) registerBackup() {
@@ -418,11 +429,12 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) error {
 	}
 	b := req.Bundle
 	if b == nil || b.V != 1 || b.App != "foxforge" || b.Files == nil {
+		dbgRestore("bundle shape v=%v app=%v filesNil=%v", b != nil && b.V, b != nil && b.App, b == nil || b.Files == nil)
 		return errf("INVALID_FORMAT", http.StatusBadRequest, errors.New("bundle shape"))
 	}
 	for _, n := range []string{"db", "secrets", "master"} {
 		if _, ok := b.Files[n]; !ok {
-			fmt.Fprintf(os.Stderr, "[restore-debug] missing %s\n", n)
+			dbgRestore("missing %s", n)
 			return errf("INVALID_FORMAT", http.StatusBadRequest, fmt.Errorf("missing %s", n))
 		}
 	}
@@ -433,17 +445,20 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) error {
 		isCore := name == "db" || name == "secrets" || name == "master"
 		isBuild := strings.HasPrefix(name, "builds/") && safeRel(strings.TrimPrefix(name, "builds/"))
 		if !isCore && !isBuild {
-			fmt.Fprintf(os.Stderr, "[restore-debug] illegal name %q\n", name)
+			dbgRestore("illegal name %q", name)
 			return errf("INVALID_FORMAT", http.StatusBadRequest, fmt.Errorf("illegal file name: %s", name))
 		}
 		raw, err := ungzB64(meta.B64)
 		if err != nil {
+			dbgRestore("gzip for %s: %v", name, err)
 			return errf("INVALID_FORMAT", http.StatusBadRequest, fmt.Errorf("gzip for %s", name))
 		}
 		if sha256hex(raw) != meta.SHA256 {
+			dbgRestore("checksum for %s", name)
 			return errf("INVALID_FORMAT", http.StatusBadRequest, fmt.Errorf("checksum for %s", name))
 		}
 		if meta.Size != 0 && int64(len(raw)) != meta.Size {
+			dbgRestore("size for %s: got %d want %d", name, len(raw), meta.Size)
 			return errf("INVALID_FORMAT", http.StatusBadRequest, fmt.Errorf("size for %s", name))
 		}
 		decoded[name] = raw
@@ -475,16 +490,17 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) error {
 
 	// 3) validate staged db (forward migrate + required tables) + secrets pair
 	if err := s.validateStaged(stageDb); err != nil {
-		fmt.Fprintf(os.Stderr, "[restore-debug] validateStaged: %v\n", err)
+		dbgRestore("validateStaged: %v", err)
 		return err
 	}
 	secrets, err := openSecretsBytes(decoded["secrets"], decoded["master"])
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "[restore-debug] secrets: %v\n", err)
+		dbgRestore("secrets: %v", err)
 		return errf("INVALID_FORMAT", http.StatusBadRequest, err)
 	}
 	jwtHex, _ := secrets["jwtSecret"].(string)
 	if jwtHex == "" {
+		dbgRestore("secrets incomplete (keys=%d)", len(secrets))
 		return errf("INVALID_FORMAT", http.StatusBadRequest, errors.New("secrets incomplete"))
 	}
 
@@ -492,12 +508,12 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) error {
 	auditKey := deriveAuditKeyHex(jwtHex)
 	stagedChain, stagedDB, err := openAudit(stageDb, auditKey)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "[restore-debug] openAudit: %v\n", err)
+		dbgRestore("openAudit: %v", err)
 		return errf("INVALID_FORMAT", http.StatusBadRequest, err)
 	}
 	ok, _, brokenAt := stagedChain.Verify()
 	if !ok {
-		fmt.Fprintf(os.Stderr, "[restore-debug] chain mismatch brokenAt=%d\n", brokenAt)
+		dbgRestore("chain mismatch brokenAt=%d", brokenAt)
 		return errf("INVALID_FORMAT", http.StatusBadRequest,
 			fmt.Errorf("audit chain mismatch (brokenAt=%d) — db/secrets from different instances", brokenAt))
 	}
