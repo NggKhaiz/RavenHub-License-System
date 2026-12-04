@@ -429,7 +429,11 @@ func (s *Server) handleRestore(w http.ResponseWriter, r *http.Request) error {
 	}
 	b := req.Bundle
 	if b == nil || b.V != 1 || b.App != "foxforge" || b.Files == nil {
-		dbgRestore("bundle shape v=%v app=%v filesNil=%v", b != nil && b.V, b != nil && b.App, b == nil || b.Files == nil)
+		if b == nil {
+			dbgRestore("bundle shape: nil bundle")
+		} else {
+			dbgRestore("bundle shape: v=%d app=%q filesNil=%v", b.V, b.App, b.Files == nil)
+		}
 		return errf("INVALID_FORMAT", http.StatusBadRequest, errors.New("bundle shape"))
 	}
 	for _, n := range []string{"db", "secrets", "master"} {
