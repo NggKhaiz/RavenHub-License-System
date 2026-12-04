@@ -94,7 +94,7 @@ func TestNodeECDHVector(t *testing.T) {
 	}
 
 	// different peer → different key
-	otherPub, _, err := ffecdsa.GenerateSigningKeys()
+	_, otherPub, err := ffecdsa.GenerateSigningKeys()
 	if err != nil {
 		t.Fatal(err)
 	}
