@@ -19,6 +19,7 @@ import (
 
 	"github.com/NggKhaiz/RavenHub-License-System/server-go/internal/audit"
 	"github.com/NggKhaiz/RavenHub-License-System/server-go/internal/config"
+	"github.com/NggKhaiz/RavenHub-License-System/server-go/internal/crm"
 	"github.com/NggKhaiz/RavenHub-License-System/server-go/internal/licsvc"
 	"github.com/NggKhaiz/RavenHub-License-System/server-go/internal/ratelimit"
 )
@@ -77,6 +78,7 @@ type Server struct {
 	DB           *sql.DB
 	Audit        *audit.Service
 	Lic          *licsvc.Service
+	Crm          *crm.Service
 	startedAt    time.Time
 	rateGlobal   *ratelimit.Limiter
 	rateIP       *ratelimit.Limiter
@@ -100,6 +102,7 @@ func New(cfg *config.Config, sdb *sql.DB) (*Server, error) {
 		DB:           sdb,
 		Audit:        chain,
 		Lic:          lic,
+		Crm:          crm.New(sdb, chain),
 		startedAt:    time.Now(),
 		rateGlobal:   ratelimit.New(cfg.Limits.RateGlobalPerMin),
 		rateIP:       ratelimit.New(cfg.Limits.RateIpPerMin),
@@ -114,6 +117,7 @@ func New(cfg *config.Config, sdb *sql.DB) (*Server, error) {
 	s.registerAuth()
 	s.registerAdmin()
 	s.registerValidate()
+	s.registerCRM()
 	return s, nil
 }
 

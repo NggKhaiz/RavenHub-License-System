@@ -65,6 +65,11 @@ func (s *Server) registerAdmin() {
 	s.mux.Handle("/api/apps", wrap(guard(s.handleApps)))
 	s.mux.Handle("/api/apps/", wrap(guard(s.handleAppsSubtree)))
 
+	// ── stats & audit ──
+	s.mux.Handle("/api/stats", wrap(guard(s.handleStats)))
+	s.mux.Handle("/api/audit", wrap(guard(s.handleAudit)))
+	s.mux.Handle("/api/audit/verify", wrap(guard(s.handleAuditVerify)))
+
 	// ── keys ──
 	s.mux.Handle("/api/keys", wrap(guard(s.handleKeys)))
 	s.mux.Handle("/api/keys/generate", wrap(guard(s.handleKeysGenerate)))
@@ -230,6 +235,19 @@ func (s *Server) handleKeysSubtree(w http.ResponseWriter, r *http.Request) error
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 		return nil
+	case "customer":
+		// PATCH /api/keys/:id/customer — absent ≠ null (unlink requires
+		// an explicit null body value)
+		var raw map[string]json.RawMessage
+		if err := json.Unmarshal(Body(r), &raw); err != nil {
+			return crmErr(&licsvc.Err{Code: "INVALID_ARGUMENT", Msg: "customerId required (null to unlink)"})
+		}
+		out, err := s.Crm.LinkKeyToCustomer(id, raw["customerId"])
+		if err != nil {
+			return crmErr(err)
+		}
+		writeJSON(w, http.StatusOK, out)
+		return nil
 	default:
 		notFound(w, r)
 		return nil
@@ -239,3 +257,61 @@ func (s *Server) handleKeysSubtree(w http.ResponseWriter, r *http.Request) error
 func hexOf(b []byte) string { return hex.EncodeToString(b) }
 
 func containsSlash(s string) bool { return strings.Contains(s, "/") }
+
+// handleStats — GET /api/stats (license aggregates + platform metrics).
+func (s *Server) handleStats(w http.ResponseWriter, r *http.Request) error {
+	if r.Method != http.MethodGet {
+		notFound(w, r)
+		return nil
+	}
+	licStats, err := s.Lic.Stats()
+	if err != nil {
+		return err
+	}
+	m, err := s.platformMetrics()
+	if err != nil {
+		return err
+	}
+	out := map[string]any{
+		"total": licStats["total"], "active": licStats["active"], "apps": licStats["apps"],
+		"validations24h": m.Validations24h, "builds": m.Builds, "federation": m.Federation,
+		"mode": s.Cfg.Mode,
+	}
+	writeJSON(w, http.StatusOK, out)
+	return nil
+}
+
+// handleAudit — GET /api/audit (recent entries, limit default100 clamp1..500).
+func (s *Server) handleAudit(w http.ResponseWriter, r *http.Request) error {
+	if r.Method != http.MethodGet {
+		notFound(w, r)
+		return nil
+	}
+	limit := 100
+	if v := r.URL.Query().Get("limit"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n != 0 {
+			limit = n
+		}
+	}
+	entries, err := s.Audit.Recent(limit)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"entries": entries})
+	return nil
+}
+
+// handleAuditVerify — GET /api/audit/verify (Node verify() shape).
+func (s *Server) handleAuditVerify(w http.ResponseWriter, r *http.Request) error {
+	if r.Method != http.MethodGet {
+		notFound(w, r)
+		return nil
+	}
+	ok, checked, brokenAt := s.Audit.Verify()
+	if ok {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "checked": checked})
+		return nil
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": false, "checked": checked, "brokenAt": brokenAt})
+	return nil
+}

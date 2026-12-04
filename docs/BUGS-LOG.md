@@ -244,3 +244,4 @@ _(các bug tiếp theo append tại đây)_
 - **Trạng thái**: FIXED → VERIFIED (bench pass: seq1.10ms / conc8 7.30ms).
 
 | BUG-031 | Set-Cookie header set inside tx before commit — on commit failure a500 carries a useless (not-in-DB) refresh cookie | httpapi issueSession/handleRefresh | cosmetic, fail-closed (cookie never validates) — client retries login; fix = set cookie after successful commit (slice7 polish) |
+| BUG-032 | Go ratelimit.Check panicked (`arr[0]` on empty hits) when limit<=0 — Node equivalent just429-blocks | server-go ratelimit.go:90 | FIXED: empty-arr guard → fail-closed full-window Retry-After · found by slice3 E2E |

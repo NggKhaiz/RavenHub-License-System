@@ -605,3 +605,22 @@ func txWrap(db *sql.DB, fn func(tx *sql.Tx) error) error {
 func isUnique(err error) bool {
 	return err != nil && strings.Contains(err.Error(), "UNIQUE constraint")
 }
+
+// Stats — license aggregates for /api/stats (flushes telemetry first).
+func (s *Service) Stats() (map[string]any, error) {
+	s.Flush()
+	now := time.Now().UnixMilli()
+	var total, active, apps int64
+	if err := s.db.QueryRow("SELECT COUNT(*) FROM licenses").Scan(&total); err != nil {
+		return nil, err
+	}
+	if err := s.db.QueryRow(
+		"SELECT COUNT(*) FROM licenses WHERE status = 'active' AND expires_at > ?", now,
+	).Scan(&active); err != nil {
+		return nil, err
+	}
+	if err := s.db.QueryRow("SELECT COUNT(*) FROM apps").Scan(&apps); err != nil {
+		return nil, err
+	}
+	return map[string]any{"total": total, "active": active, "apps": apps}, nil
+}
