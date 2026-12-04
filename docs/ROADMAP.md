@@ -155,7 +155,7 @@ Mọi phase kết thúc bằng **BUG SWEEP** trước khi sang phase sau:
   - **slice2 ✅ `fabfded`**: auth (bootstrap/login/logout/refresh/password/totp) + JWT/scrypt/TOTP + audit chain (HMAC-keyed, BUG-020) + auth E2E tests — CI6/6.
   - **slice3 ✅ `4ea3571`**: apps/keys/validate — ffkey (v1/v2 HMAC, Node vectors) + ffecdsa (canonical/signature/fingerprint cross-compat) + licsvc (createApp/issueKey/status/reset/simpleValidate, BUG-003/004/005/006/023) + admin & validate routes (v4:/kf: budgets) + BUG-032 ratelimit fix — CI6/6.
   - **slice4 ✅ `b6f69d2`**: CRM (customers/deals/key-link/CEO snapshot) + stats/audit read + platform metrics + BUG-033 triple fix — CI6/6.
-  - slice5: handshake (ECDH/AEAD/ECDSA) + nonce + federation.
+  - **slice5 ✅ `bf04e9a`**: ffproto (ECDH/HKDF/AEAD/envelope — Node vectors pinned) + handshake init/verify (single-use nonce, replay cache, identity transcript) + federation central (HMAC pull, secret-once, revoke, fed budget) — CI6/6.
   - slice6: builds + backup/restore + node sync.
   - slice7: coverage parity (mọi endpoint ≥1 test Go) + docs.
 

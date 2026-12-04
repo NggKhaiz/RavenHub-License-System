@@ -3,7 +3,6 @@ package httpapi
 import (
 	"crypto/hmac"
 	"crypto/rand"
-	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
@@ -11,21 +10,16 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/NggKhaiz/RavenHub-License-System/server-go/internal/fedsync"
 )
 
 const fedTSSkewMs = 300_000
 
-// fedMaterial — "FF1|fed|POST|path|ts|sha256hex(body)" (federation.js).
-func fedMaterial(path, ts, bodyStr string) string {
-	sum := sha256.Sum256([]byte(bodyStr))
-	return "FF1|fed|POST|" + path + "|" + ts + "|" + hex.EncodeToString(sum[:])
-}
-
-// fedSign — HMAC-SHA256hex over the material.
+// fedSign — delegates to fedsync.Sign so central verifier and node client
+// share ONE HMAC implementation (wire: FF1|fed|POST|path|ts|sha256hex).
 func fedSign(secret, path, ts, bodyStr string) string {
-	m := hmac.New(sha256.New, []byte(secret))
-	m.Write([]byte(fedMaterial(path, ts, bodyStr)))
-	return hex.EncodeToString(m.Sum(nil))
+	return fedsync.Sign(secret, path, ts, bodyStr)
 }
 
 // timingEqualHex — case-insensitive constant-time hex compare.
@@ -314,4 +308,18 @@ func absF(v float64) float64 {
 		return -v
 	}
 	return v
+}
+
+// handleSync — POST /api/sync (MODE=node): run one pull cycle (JWT).
+func (s *Server) handleSync(w http.ResponseWriter, r *http.Request) error {
+	if r.Method != http.MethodPost {
+		notFound(w, r)
+		return nil
+	}
+	res, err := s.Fedsync.SyncOnce()
+	if err != nil {
+		return err // →500 INTERNAL (Node next(e) parity)
+	}
+	writeJSON(w, http.StatusOK, res)
+	return nil
 }

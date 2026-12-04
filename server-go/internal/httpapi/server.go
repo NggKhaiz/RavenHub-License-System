@@ -14,12 +14,14 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync"
 	"strings"
 	"time"
 
 	"github.com/NggKhaiz/RavenHub-License-System/server-go/internal/audit"
 	"github.com/NggKhaiz/RavenHub-License-System/server-go/internal/config"
 	"github.com/NggKhaiz/RavenHub-License-System/server-go/internal/crm"
+	"github.com/NggKhaiz/RavenHub-License-System/server-go/internal/fedsync"
 	"github.com/NggKhaiz/RavenHub-License-System/server-go/internal/licsvc"
 	"github.com/NggKhaiz/RavenHub-License-System/server-go/internal/ratelimit"
 )
@@ -79,6 +81,7 @@ type Server struct {
 	Audit        *audit.Service
 	Lic          *licsvc.Service
 	Crm          *crm.Service
+	Fedsync      *fedsync.Client
 	startedAt    time.Time
 	rateGlobal   *ratelimit.Limiter
 	rateIP       *ratelimit.Limiter
@@ -88,6 +91,8 @@ type Server struct {
 	rateAdmin    *ratelimit.Limiter
 	rateKeyFail  *ratelimit.Limiter
 	mux          *http.ServeMux
+	stopCh       chan struct{}
+	stopOnce     sync.Once
 }
 
 // New builds the handler tree in the same order as Node createApp.
@@ -97,12 +102,14 @@ func New(cfg *config.Config, sdb *sql.DB) (*Server, error) {
 		return nil, err
 	}
 	lic := licsvc.New(sdb, chain, cfg)
+	fs := fedsync.New(cfg.Fed, sdb, chain)
 	s := &Server{
 		Cfg:          cfg,
 		DB:           sdb,
 		Audit:        chain,
 		Lic:          lic,
 		Crm:          crm.New(sdb, chain),
+		Fedsync:      fs,
 		startedAt:    time.Now(),
 		rateGlobal:   ratelimit.New(cfg.Limits.RateGlobalPerMin),
 		rateIP:       ratelimit.New(cfg.Limits.RateIpPerMin),
@@ -112,6 +119,7 @@ func New(cfg *config.Config, sdb *sql.DB) (*Server, error) {
 		rateAdmin:    ratelimit.New(cfg.Limits.RateIpPerMin),
 		rateKeyFail:  ratelimit.New(15), // kf: failed-outcome budget (Node parity)
 		mux:          http.NewServeMux(),
+		stopCh:       make(chan struct{}),
 	}
 	s.routes()
 	s.registerAuth()
@@ -119,11 +127,30 @@ func New(cfg *config.Config, sdb *sql.DB) (*Server, error) {
 	s.registerValidate()
 	s.registerCRM()
 	s.registerFed()
+	// MODE=node: manual sync route + optional interval (Node app.js parity)
+	if cfg.Mode == "node" {
+		s.mux.Handle("/api/sync", wrap(s.authGuard(s.handleSync)))
+		if cfg.Fed.IntervalMs > 0 && fs.Configured() {
+			go func() {
+				t := time.NewTicker(time.Duration(cfg.Fed.IntervalMs) * time.Millisecond)
+				defer t.Stop()
+				for {
+					select {
+					case <-s.stopCh:
+						return
+					case <-t.C:
+						_, _ = s.Fedsync.SyncOnce()
+					}
+				}
+			}()
+		}
+	}
 	return s, nil
 }
 
 // Stop releases background resources.
 func (s *Server) Stop() {
+	s.stopOnce.Do(func() { close(s.stopCh) })
 	s.rateGlobal.Stop()
 	s.rateIP.Stop()
 	s.rateAuth.Stop()
