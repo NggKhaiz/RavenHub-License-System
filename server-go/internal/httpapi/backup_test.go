@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -135,8 +134,10 @@ func TestRestoreRejectsMixedInstance(t *testing.T) {
 	if rec.Code != 400 {
 		t.Fatalf("mixed instance %d: %s", rec.Code, rec.Body.String())
 	}
-	if !strings.Contains(rec.Body.String(), "audit chain mismatch") {
-		panic("DEBUG=" + fmt.Sprint(lastRestoreDebug.Load()) + " BODY=" + rec.Body.String())
+	// HTTP body only carries the code (Node parity) — assert the mismatch
+	// via the in-process debug slot instead of the response text.
+	if dbg, _ := lastRestoreDebug.Load().(string); !strings.Contains(dbg, "chain mismatch") {
+		t.Fatalf("expected chain mismatch, got debug=%q body=%s", dbg, rec.Body.String())
 	}
 }
 
