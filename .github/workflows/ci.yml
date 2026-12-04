@@ -154,3 +154,53 @@ jobs:
           echo "::error title=Docker::/api/health never returned online"
           docker logs ff
           exit 1
+
+  # Phase 7 — Go rewrite of the license server (server-go/).
+  # CI-first discipline: the sandbox has no Go toolchain (release assets
+  # blocked), so EVERY compiler/test message must surface as a check-run
+  # annotation — job logs live on a blob host the sandbox cannot read.
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false # go.sum is produced by tidy in this job (sandbox cannot fetch modules)
+      - name: go mod tidy (sandbox cannot fetch modules — CI resolves)
+        working-directory: server-go
+        run: |
+          go mod tidy > /tmp/tidy.log 2>&1 || {
+            head -40 /tmp/tidy.log | while IFS= read -r l; do echo "::error title=go mod tidy::$l"; done
+            exit 1
+          }
+          echo "::notice title=go.sum::$(tr '\n' '|' < go.sum)"
+      - name: Build (annotate every error)
+        working-directory: server-go
+        run: |
+          go build ./... > /tmp/build.log 2>&1 || {
+            head -80 /tmp/build.log | while IFS= read -r l; do echo "::error title=go build::$l"; done
+            exit 1
+          }
+      - name: Vet (annotate)
+        working-directory: server-go
+        run: |
+          go vet ./... > /tmp/vet.log 2>&1 || {
+            head -60 /tmp/vet.log | while IFS= read -r l; do echo "::error title=go vet::$l"; done
+            exit 1
+          }
+      - name: Format check (notice only — no local gofmt yet)
+        working-directory: server-go
+        run: |
+          UNFORMATTED=$(gofmt -s -l . || true)
+          if [ -n "$UNFORMATTED" ]; then
+            echo "::notice title=gofmt::needs format: $(echo "$UNFORMATTED" | tr '\n' ' ')"
+          fi
+      - name: Test (annotate failures)
+        working-directory: server-go
+        run: |
+          go test ./... -count=1 > /tmp/test.log 2>&1 || {
+            grep -E "^(--- )?FAIL|panic:|\.go:[0-9]+" /tmp/test.log | head -60 | while IFS= read -r l; do echo "::error title=go test::$l"; done
+            exit 1
+          }
+          tail -20 /tmp/test.log
