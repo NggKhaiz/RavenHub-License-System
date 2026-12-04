@@ -202,6 +202,37 @@ func Sign(privPEM, purpose string, payload any) (string, error) {
 	return base64.StdEncoding.EncodeToString(der), nil
 }
 
+// SignMessage — raw pre-domain-separated message (envelope.js signBuffer).
+func SignMessage(privPEM string, msg []byte) (string, error) {
+	key, err := parsePriv(privPEM)
+	if err != nil {
+		return "", err
+	}
+	digest := sha256.Sum256(msg)
+	der, err := ecdsa.SignASN1(rand.Reader, key, digest[:])
+	if err != nil {
+		return "", err
+	}
+	return base64.StdEncoding.EncodeToString(der), nil
+}
+
+// VerifyMessage — raw message verify (verifyBuffer parity); false = reject.
+func VerifyMessage(pubPEM string, msg []byte, sigB64 string) bool {
+	if sigB64 == "" {
+		return false
+	}
+	pub, err := parsePub(pubPEM)
+	if err != nil {
+		return false
+	}
+	der, err := base64.StdEncoding.DecodeString(sigB64)
+	if err != nil {
+		return false
+	}
+	digest := sha256.Sum256(msg)
+	return ecdsa.VerifyASN1(pub, digest[:], der)
+}
+
 // Verify — never panics; false always means reject.
 func Verify(pubPEM, purpose string, payload any, sigB64 string) bool {
 	if sigB64 == "" {

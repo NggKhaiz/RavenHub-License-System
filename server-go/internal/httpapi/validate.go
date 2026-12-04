@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/NggKhaiz/RavenHub-License-System/server-go/internal/ffproto"
 	"github.com/NggKhaiz/RavenHub-License-System/server-go/internal/ratelimit"
 )
 
@@ -48,6 +49,10 @@ func (s *Server) registerValidate() {
 	s.mux.Handle("/api/v1/validate", wrap(budget(simple)))
 	s.mux.Handle("/api/validate", wrap(budget(simple))) // legacy exact path
 
+	// FF1 handshake (init errors → straight through; verify → kf budget)
+	s.mux.Handle("/api/v1/handshake/init", wrap(budget(s.handleHandshakeInit)))
+	s.mux.Handle("/api/v1/handshake/verify", wrap(budget(s.handleHandshakeVerify)))
+
 	// public app key (clients pin this — safe to expose)
 	s.mux.Handle("/api/v1/public-key/", wrap(budget(s.handlePublicKey)))
 }
@@ -85,5 +90,56 @@ func (s *Server) handlePublicKey(w http.ResponseWriter, r *http.Request) error {
 		"slug": app.Slug, "publicKey": app.SignPub,
 		"algo": "ECDSA prime256v1 SHA256", "v": 1,
 	})
+	return nil
+}
+
+// handleHandshakeInit — POST /api/v1/handshake/init (v pin before crypto).
+func (s *Server) handleHandshakeInit(w http.ResponseWriter, r *http.Request) error {
+	if r.Method != http.MethodPost {
+		notFound(w, r)
+		return nil
+	}
+	var req struct {
+		Slug      string `json:"slug"`
+		ClientPub string `json:"clientPub"`
+		V         int    `json:"v"`
+	}
+	if err := json.Unmarshal(Body(r), &req); err != nil {
+		return errf("INVALID_FORMAT", http.StatusBadRequest, err)
+	}
+	if req.V != 1 {
+		return errf("ENVELOPE_VERSION", http.StatusBadRequest, nil)
+	}
+	out, err := s.Lic.HandshakeInit(req.Slug, req.ClientPub)
+	if err != nil {
+		return licsvcErr(err)
+	}
+	writeJSON(w, http.StatusOK, out)
+	return nil
+}
+
+// handleHandshakeVerify — POST /api/v1/handshake/verify (kf budget on errors).
+func (s *Server) handleHandshakeVerify(w http.ResponseWriter, r *http.Request) error {
+	if r.Method != http.MethodPost {
+		notFound(w, r)
+		return nil
+	}
+	var req struct {
+		Nonce string       `json:"nonce"`
+		Box   *ffproto.Box `json:"box"`
+		V     int          `json:"v"`
+	}
+	if err := json.Unmarshal(Body(r), &req); err != nil {
+		return s.failBudget(w, r, errf("INVALID_FORMAT", http.StatusBadRequest, err))
+	}
+	// v-mismatch is a direct400 (Node returns before onFail — no kf cost)
+	if req.V != 1 {
+		return errf("ENVELOPE_VERSION", http.StatusBadRequest, nil)
+	}
+	out, err := s.Lic.HandshakeVerify(req.Nonce, req.Box)
+	if err != nil {
+		return s.failBudget(w, r, licsvcErr(err))
+	}
+	writeJSON(w, http.StatusOK, out)
 	return nil
 }

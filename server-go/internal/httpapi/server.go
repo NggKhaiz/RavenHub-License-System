@@ -96,7 +96,7 @@ func New(cfg *config.Config, sdb *sql.DB) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	lic := licsvc.New(sdb, chain)
+	lic := licsvc.New(sdb, chain, cfg)
 	s := &Server{
 		Cfg:          cfg,
 		DB:           sdb,
@@ -118,6 +118,7 @@ func New(cfg *config.Config, sdb *sql.DB) (*Server, error) {
 	s.registerAdmin()
 	s.registerValidate()
 	s.registerCRM()
+	s.registerFed()
 	return s, nil
 }
 

@@ -6,6 +6,7 @@ package licsvc
 import (
 	"crypto/rand"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"regexp"
@@ -14,8 +15,10 @@ import (
 	"time"
 
 	"github.com/NggKhaiz/RavenHub-License-System/server-go/internal/audit"
+	"github.com/NggKhaiz/RavenHub-License-System/server-go/internal/config"
 	"github.com/NggKhaiz/RavenHub-License-System/server-go/internal/ffecdsa"
 	"github.com/NggKhaiz/RavenHub-License-System/server-go/internal/ffkey"
+	"github.com/NggKhaiz/RavenHub-License-System/server-go/internal/ffproto"
 )
 
 // Expiry windows — mirrors EXPIRY_MS (ms).
@@ -42,15 +45,28 @@ func (e *Err) Error() string { return e.Code + ": " + e.Msg }
 
 func failf(code, msg string) *Err { return &Err{Code: code, Msg: msg} }
 
-// Service — one per process; owns coalesced validation telemetry.
+// pendingJob — one in-flight handshake (memory-only, TTL + cap).
+type pendingJob struct {
+	cp        string
+	eph       *ffproto.Ephemeral
+	appID     int64
+	slug      string
+	createdAt int64
+}
+
+// Service — one per process; owns coalesced validation telemetry and the
+// ephemeral handshake pending map.
 type Service struct {
 	db    *sql.DB
 	audit *audit.Service
+	cfg   *config.Config
 
-	mu     sync.Mutex
-	counts map[int64]pendingCount
-	stop   chan struct{}
-	once   sync.Once
+	mu      sync.Mutex
+	counts  map[int64]pendingCount
+	pendMu  sync.Mutex
+	pending map[string]*pendingJob
+	stop    chan struct{}
+	once    sync.Once
 }
 
 type pendingCount struct {
@@ -58,17 +74,21 @@ type pendingCount struct {
 	ts int64
 }
 
-// New builds the service and starts the2s telemetry flusher.
-func New(db *sql.DB, chain *audit.Service) *Service {
+// New builds the service and starts the telemetry + handshake sweepers.
+func New(db *sql.DB, chain *audit.Service, cfg *config.Config) *Service {
 	s := &Service{
-		db:     db,
-		audit:  chain,
-		counts: make(map[int64]pendingCount),
-		stop:   make(chan struct{}),
+		db:      db,
+		audit:   chain,
+		cfg:     cfg,
+		counts:  make(map[int64]pendingCount),
+		pending: make(map[string]*pendingJob),
+		stop:    make(chan struct{}),
 	}
 	go func() {
 		t := time.NewTicker(2 * time.Second)
 		defer t.Stop()
+		sweep := time.NewTicker(30 * time.Second)
+		defer sweep.Stop()
 		for {
 			select {
 			case <-s.stop:
@@ -76,6 +96,8 @@ func New(db *sql.DB, chain *audit.Service) *Service {
 				return
 			case <-t.C:
 				s.Flush()
+			case <-sweep.C:
+				s.sweepPending()
 			}
 		}
 	}()
@@ -623,4 +645,277 @@ func (s *Service) Stats() (map[string]any, error) {
 		return nil, err
 	}
 	return map[string]any{"total": total, "active": active, "apps": apps}, nil
+}
+
+// ── handshake (FF1 ECDH/AEAD) ───────────────────────────────────
+
+var nonceHexRE = regexp.MustCompile(`^[0-9a-f]{32}$`)
+
+// sweepPending — TTL eviction + hard-cap oldest-first (Node sweeper).
+func (s *Service) sweepPending() {
+	now := time.Now().UnixMilli()
+	ttl := int64(s.cfg.Limits.HandshakeTTLms)
+	s.pendMu.Lock()
+	defer s.pendMu.Unlock()
+	for k, v := range s.pending {
+		if now-v.createdAt > ttl {
+			delete(s.pending, k)
+		}
+	}
+	for len(s.pending) > s.cfg.Limits.MaxPendingHandshakes {
+		var oldestKey string
+		var oldest int64 = 1<<63 - 1
+		for k, v := range s.pending {
+			if v.createdAt < oldest {
+				oldest = v.createdAt
+				oldestKey = k
+			}
+		}
+		delete(s.pending, oldestKey)
+	}
+}
+
+// HandshakeInit — step1: ephemeral ECDH + identity-signed transcript.
+func (s *Service) HandshakeInit(slug, clientPub string) (map[string]any, error) {
+	if s.cfg.Identity == nil || s.cfg.Identity.PrivateKeyPem == "" {
+		return nil, failf("INVALID_ARGUMENT", "server identity missing")
+	}
+	app, err := s.GetAppBySlug(slug)
+	if err != nil {
+		return nil, err
+	}
+	if app == nil || app.Status != "active" {
+		return nil, failf("INVALID_FORMAT", "unknown app")
+	}
+	if len(clientPub) < 32 || len(clientPub) > 4096 {
+		return nil, failf("INVALID_FORMAT", "bad client key")
+	}
+	eph, err := ffproto.GenerateEphemeral()
+	if err != nil {
+		return nil, err
+	}
+	nonceRaw := make([]byte, 16)
+	if _, err := rand.Read(nonceRaw); err != nil {
+		return nil, err
+	}
+	nonce := hex.EncodeToString(nonceRaw)
+	transcript := map[string]any{
+		"cp": clientPub, "sp": eph.PubB64, "nonce": nonce, "v": 1, "app": slug,
+	}
+	authSig, err := ffecdsa.Sign(s.cfg.Identity.PrivateKeyPem, ffecdsa.PurposeHandshakeAuth, transcript)
+	if err != nil {
+		return nil, err
+	}
+	kid, err := ffecdsa.KeyFingerprint(s.cfg.Identity.PublicKeyPem)
+	if err != nil {
+		return nil, err
+	}
+	s.pendMu.Lock()
+	s.pending[nonce] = &pendingJob{
+		cp: clientPub, eph: eph, appID: app.ID, slug: slug,
+		createdAt: time.Now().UnixMilli(),
+	}
+	s.pendMu.Unlock()
+	return map[string]any{
+		"nonce": nonce, "serverPub": eph.PubB64, "authSig": authSig,
+		"kid": kid, "v": 1,
+	}, nil
+}
+
+// HandshakeVerify — step2: open AEAD request, run policy, sign+seal reply.
+func (s *Service) HandshakeVerify(nonce string, box *ffproto.Box) (map[string]any, error) {
+	if !nonceHexRE.MatchString(nonce) {
+		return nil, failf("INVALID_FORMAT", "bad nonce")
+	}
+	s.pendMu.Lock()
+	job := s.pending[nonce]
+	delete(s.pending, nonce) // single-use BEFORE processing (fail-closed on retry)
+	s.pendMu.Unlock()
+	if job == nil {
+		return nil, failf("NONCE_REUSED", "unknown or expired nonce")
+	}
+	app, err := s.appByID(job.appID)
+	if err != nil {
+		return nil, err
+	}
+	if app == nil || app.Status != "active" {
+		return nil, failf("INVALID_FORMAT", "app unavailable")
+	}
+	// directional keys (salt = nonce; context bound to app slug)
+	kC2S, err := job.eph.Derive(job.cp, nonce, "FF1|dir|c2s|"+app.Slug, 32)
+	if err != nil {
+		return nil, codeOf(err, "ECDH_FAILED")
+	}
+	kS2C, err := job.eph.Derive(job.cp, nonce, "FF1|dir|s2c|"+app.Slug, 32)
+	if err != nil {
+		return nil, codeOf(err, "ECDH_FAILED")
+	}
+	// open request
+	pt, err := ffproto.Open(kC2S, box, "FF1|"+nonce+"|c2s")
+	if err != nil {
+		return nil, codeOf(err, "AEAD_AUTH_FAILED")
+	}
+	var req struct {
+		Key  string `json:"key"`
+		Hwid string `json:"hwid"`
+	}
+	if err := json.Unmarshal(pt, &req); err != nil {
+		return nil, failf("INVALID_FORMAT", "bad payload")
+	}
+	if req.Key == "" || req.Hwid == "" {
+		return nil, failf("INVALID_FORMAT", "payload fields missing")
+	}
+	now := time.Now().UnixMilli()
+
+	// policy — verify order: precheck → lookup → status → expiry →
+	// hwid format → device slots (hwidCheckFirst=false)
+	chk, err := s.applyPolicy(app, req.Key, req.Hwid, now, false)
+	if err != nil {
+		return nil, err
+	}
+	// persistent single-use nonce (survives restart → replay cache)
+	res, err := s.db.Exec("INSERT OR IGNORE INTO nonces (nonce, created_at) VALUES (?,?)", nonce, now)
+	if err != nil {
+		return nil, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return nil, failf("NONCE_REUSED", "nonce already used")
+	}
+	// bind hwid if new slot (immediate); repeats bump coalesced counter
+	if err := s.bindHwid(chk, req.Hwid, now); err != nil {
+		return nil, err
+	}
+	s.audit.RecordDeferred("client", "license.validate", app.Slug,
+		map[string]any{"key": truncateKey(req.Key)})
+
+	// signed response envelope (per-app key), sealed to the client
+	ttlH := (chk.lic.ExpiresAt - now) / 3_600_000
+	if ttlH < 1 {
+		ttlH = 1
+	}
+	if ttlH > 168 {
+		ttlH = 168
+	}
+	payload := map[string]any{
+		"nonce": nonce, "key": req.Key, "hwid": req.Hwid, "app": app.Slug,
+		"exp": chk.lic.ExpiresAt, "iat": now, "ttlHours": ttlH, "v": 1,
+	}
+	kid, err := ffecdsa.KeyFingerprint(app.SignPub)
+	if err != nil {
+		return nil, err
+	}
+	env, err := ffproto.Pack(app.SignPriv, ffecdsa.PurposeLicenseRes, kid, payload)
+	if err != nil {
+		return nil, err
+	}
+	envJSON, err := json.Marshal(env)
+	if err != nil {
+		return nil, err
+	}
+	sealed, err := ffproto.Seal(kS2C, envJSON, "FF1|"+nonce+"|s2c")
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"box": sealed, "kid": kid}, nil
+}
+
+func (s *Service) appByID(id int64) (*AppRow, error) {
+	var a AppRow
+	err := s.db.QueryRow(
+		`SELECT id, slug, name, status, key_prefix, key_check_salt, hwid_salt,
+		        sign_priv, sign_pub, created_at, default_devices
+		 FROM apps WHERE id = ?`, id,
+	).Scan(&a.ID, &a.Slug, &a.Name, &a.Status, &a.KeyPrefix, &a.KeyCheckSalt,
+		&a.HwidSalt, &a.SignPriv, &a.SignPub, &a.CreatedAt, &a.DefaultDevices)
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &a, nil
+}
+
+// codeOf — map ffproto error prefixes ("ECDH_FAILED: ...") to wire codes.
+func codeOf(err error, fallback string) error {
+	msg := err.Error()
+	for _, code := range []string{
+		"ECDH_FAILED", "AEAD_AUTH_FAILED", "INVALID_FORMAT",
+		"INVALID_ARGUMENT", "INVALID_SIGNATURE", "ENVELOPE_VERSION",
+		"KID_MISMATCH", "PURPOSE_MISMATCH",
+	} {
+		if len(msg) > len(code) && msg[:len(code)+2] == code+": " {
+			return failf(code, msg[len(code)+2:])
+		}
+	}
+	return failf(fallback, msg)
+}
+
+// licenseCheck — result of the shared policy gate.
+type licenseCheck struct {
+	lic   *licenseRow
+	hwids []string
+	idx   int
+}
+
+// applyPolicy — precheck → lookup → status → expiry → hwid format →
+// device-slot accounting. hwidCheckFirst selects simpleValidate's early
+// "fields invalid" gate vs handshakeVerify's post-expiry "bad hwid".
+func (s *Service) applyPolicy(app *AppRow, key, hwid string, now int64, hwidCheckFirst bool) (*licenseCheck, error) {
+	if hwidCheckFirst && (key == "" || hwid == "" || !hwidRE.MatchString(hwid)) {
+		return nil, failf("INVALID_FORMAT", "fields invalid")
+	}
+	ok, _, _, _, reason := ffkey.Precheck(key, app.KeyCheckSalt)
+	if !ok {
+		if reason == "HMAC_CHECK_FAILED" {
+			return nil, failf("HMAC_CHECK_FAILED", "key rejected")
+		}
+		return nil, failf("INVALID_FORMAT", "key rejected")
+	}
+	lic, err := s.licenseByKey(app.ID, key)
+	if err != nil {
+		return nil, err
+	}
+	if lic == nil {
+		return nil, failf("INVALID_KEY", "no such license")
+	}
+	if lic.Status != "active" {
+		return nil, failf("LICENSE_"+strings.ToUpper(lic.Status), "not active")
+	}
+	if lic.ExpiresAt <= now {
+		return nil, failf("EXPIRED", "expired")
+	}
+	if !hwidCheckFirst && !hwidRE.MatchString(hwid) {
+		return nil, failf("INVALID_FORMAT", "bad hwid")
+	}
+	hwids := parseHwids(lic.Hwids)
+	idx := -1
+	for i, h := range hwids {
+		if h == hwid {
+			idx = i
+			break
+		}
+	}
+	if idx == -1 && len(hwids) >= lic.MaxDevices {
+		return nil, failf("DEVICE_LIMIT", "device limit reached")
+	}
+	return &licenseCheck{lic: lic, hwids: hwids, idx: idx}, nil
+}
+
+// bindHwid — append + immediate write (device-slot binding).
+func (s *Service) bindHwid(c *licenseCheck, hwid string, now int64) error {
+	if c.idx != -1 {
+		s.bump(c.lic.ID, now)
+		return nil
+	}
+	c.hwids = append(c.hwids, hwid)
+	raw, err := json.Marshal(c.hwids)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec(
+		"UPDATE licenses SET status = ?, hwids = ?, last_validated_at = ?, validation_count = validation_count + 1 WHERE id = ?",
+		c.lic.Status, string(raw), now, c.lic.ID,
+	)
+	return err
 }

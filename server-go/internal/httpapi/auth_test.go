@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/NggKhaiz/RavenHub-License-System/server-go/internal/authn"
+	"github.com/NggKhaiz/RavenHub-License-System/server-go/internal/ffecdsa"
 	"github.com/NggKhaiz/RavenHub-License-System/server-go/internal/config"
 	"github.com/NggKhaiz/RavenHub-License-System/server-go/internal/db"
 )
@@ -18,6 +19,10 @@ func newAuthServer(t *testing.T) *Server {
 	t.Helper()
 	t.Setenv("TRUST_PROXY", "")
 	t.Setenv("NODE_ENV", "test")
+	priv, pub, err := ffecdsa.GenerateSigningKeys()
+	if err != nil {
+		t.Fatal(err)
+	}
 	cfg := &config.Config{
 		Root:         mustAbs(t, "../../.."),
 		Mode:         "central",
@@ -25,6 +30,10 @@ func newAuthServer(t *testing.T) *Server {
 		AuditKey:     strings.Repeat("ab", 32),
 		JWTSecret:    strings.Repeat("cd", 32),
 		SessionPepper: "pepper-test",
+		Identity: &config.Identity{
+			PrivateKeyPem: priv,
+			PublicKeyPem:  pub,
+		},
 		Limits: config.Limits{
 			RateGlobalPerMin:   1_000_000,
 			RateIpPerMin:       1_000_000,

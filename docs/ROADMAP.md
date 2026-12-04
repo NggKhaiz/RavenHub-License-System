@@ -154,7 +154,7 @@ Mọi phase kết thúc bằng **BUG SWEEP** trước khi sang phase sau:
   - **slice1 ✅ `29d8053`**: config (sealed secrets + identity ECDSA) · db (schema+pragmas+Tx+Phase5 indexes) · ratelimit (BUG-022 XFF walk) · httpapi (headers→rate×2→body→routing, health, landing/panel/site static, /docs302,404 JSON/text, origin, method-parity) · main (fail-closed boot, timeouts, shutdown) · **14 tests** · CI job `go` xanh.
   - **slice2 ✅ `fabfded`**: auth (bootstrap/login/logout/refresh/password/totp) + JWT/scrypt/TOTP + audit chain (HMAC-keyed, BUG-020) + auth E2E tests — CI6/6.
   - **slice3 ✅ `4ea3571`**: apps/keys/validate — ffkey (v1/v2 HMAC, Node vectors) + ffecdsa (canonical/signature/fingerprint cross-compat) + licsvc (createApp/issueKey/status/reset/simpleValidate, BUG-003/004/005/006/023) + admin & validate routes (v4:/kf: budgets) + BUG-032 ratelimit fix — CI6/6.
-  - slice4: CRM + stats/ceo + audit read.
+  - **slice4 ✅ `b6f69d2`**: CRM (customers/deals/key-link/CEO snapshot) + stats/audit read + platform metrics + BUG-033 triple fix — CI6/6.
   - slice5: handshake (ECDH/AEAD/ECDSA) + nonce + federation.
   - slice6: builds + backup/restore + node sync.
   - slice7: coverage parity (mọi endpoint ≥1 test Go) + docs.
