@@ -115,7 +115,7 @@ func TestAuthHappyPath(t *testing.T) {
 		!strings.Contains(setCookie, "HttpOnly") || !strings.Contains(setCookie, "SameSite=Strict") {
 		t.Fatalf("refresh cookie: %q", setCookie)
 	}
-	cookieVal := strings.Split(strings.SplitN(setCookie, ";", 2)[0], "=", 2)[1]
+	cookieVal := strings.SplitN(strings.SplitN(setCookie, ";", 2)[0], "=", 2)[1]
 
 	// second bootstrap → SETUP_LOCKED
 	rec2 := do(t, s, "POST", "/api/auth/bootstrap",
@@ -171,7 +171,7 @@ func TestAuthHappyPath(t *testing.T) {
 	if !strings.HasPrefix(newCookieHdr, "ff_rt=") {
 		t.Fatalf("refresh must rotate cookie: %q", newCookieHdr)
 	}
-	newCookie := strings.Split(strings.SplitN(newCookieHdr, ";", 2)[0], "=", 2)[1]
+	newCookie := strings.SplitN(strings.SplitN(newCookieHdr, ";", 2)[0], "=", 2)[1]
 	if newCookie == cookieVal {
 		t.Fatal("refresh cookie must rotate to a fresh value")
 	}
