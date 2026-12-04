@@ -155,6 +155,11 @@ func TestAppsKeysValidateFlow(t *testing.T) {
 	if rec := do(t, s, "POST", "/api/validate", string(vbody), nil); rec.Code != 200 {
 		t.Fatalf("legacy validate %d", rec.Code)
 	}
+	// second issued key validates independently (fresh license row)
+	vkey1, _ := json.Marshal(map[string]string{"slug": "demo-app", "key": key1, "hwid": hwid1})
+	if rec := do(t, s, "POST", "/api/v1/validate", string(vkey1), nil); rec.Code != 200 {
+		t.Fatalf("key1 validate %d: %s", rec.Code, rec.Body.String())
+	}
 	vbody2, _ := json.Marshal(map[string]string{"slug": "demo-app", "key": key0, "hwid": hwid2})
 	if rec := do(t, s, "POST", "/api/v1/validate", string(vbody2), nil); rec.Code != 200 {
 		t.Fatalf("device2 %d: %s", rec.Code, rec.Body.String())
