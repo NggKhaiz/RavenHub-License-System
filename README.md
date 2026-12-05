@@ -43,6 +43,11 @@ Dịch vụ **một người vận hành** (self-host, free forever): developer 
 | P6 | Federation node sync theo lô + build queue 429 + panel stats | ✅ |
 | P7 | Load test (budget §2.3) · persistent build worker · Docker/Render · docs | ✅ |
 
+**Update2026-12 — Go rewrite + ASCII**: server Go song song (`server-go/`,
+59 tests, `Dockerfile.go` single-binary, CI health cả2 image) · Node = spec
+giữ246 test · landing restyle ASCII zero-JS · studio [`ascii/`](ascii/)
+(WebGPU + Canvas2D, txt/ANSI/PNG).
+
 Bench (§2.1): handshake full **256µs trên Bun** (budget ≤300µs) · Zig accelerator
 **không ship** (thua ECDSA/ECDH — chỉ bench thắng mới viết, crypto không thắng).
 Load test thật: **API p95 ≤5ms · RSS ≤105–116MB · build không bao giờ block validate**.

@@ -7,6 +7,27 @@ Mỗi entry fix gắn `BUG-XXX` (bảng chi tiết: [`docs/BUGS-LOG.md`](docs/BU
 
 ## [Unreleased]
 
+### Added
+
+- **Go rewrite — ROADMAP Phase7 ✅** (`server-go/`): toàn bộ API contract của
+  Node spec bằng Go — auth · apps/keys/validate · handshake · CRM ·
+  federation/sync · backup/restore · **builds queue** (`engines/engined.mjs`
+  subprocess, lua/js/go/rust, TOOLCHAIN_MISSING fail-closed) · **59 tests** ·
+  CI job `go` xanh · `Dockerfile.go` (single binary, env/health contract y hệt
+  image Node) + CI `docker` health-check **cả 2 image**. Node giữ nguyên làm
+  spec (246 test, chưa xóa) — cutover Render = việc user (OPERATIONS §Go runtime).
+- **ASCII studio** (`ascii/`): hero WebGPU + Canvas2D fallback · 3 tools
+  (txt/ANSI/PNG) · landing `site/` restyle ASCII zero-JS (Lighthouse gate giữ
+  perf ≥95).
+
+### Fixed
+
+- **BUG-031**: refresh `Set-Cookie` chỉ ship **sau khi commit thành công**
+  (bootstrap/login/refresh — failed commit không còn gửi cookie "ma").
+- **BUG-034/035** (Go deviation an toàn, Node untouched — chi tiết BUGS-LOG):
+  `safeRel()` chặn `..` traversal · artifact dist dir → zip in-memory thay vì
+  `EISDIR`500.
+
 ## [1.0.0] - 2026-12-02
 
 Bản production đầu tiên — license server FF1 hoàn chỉnh,0đ infrastructure
