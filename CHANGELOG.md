@@ -24,9 +24,11 @@ Mỗi entry fix gắn `BUG-XXX` (bảng chi tiết: [`docs/BUGS-LOG.md`](docs/BU
 
 - **BUG-031**: refresh `Set-Cookie` chỉ ship **sau khi commit thành công**
   (bootstrap/login/refresh — failed commit không còn gửi cookie "ma").
-- **BUG-034/035** (Go deviation an toàn, Node untouched — chi tiết BUGS-LOG):
-  `safeRel()` chặn `..` traversal · artifact dist dir → zip in-memory thay vì
-  `EISDIR`500.
+- **BUG-034/035 — Node runtime fixed** (Go đã safe từ trước, chi tiết
+  BUGS-LOG): restore component names giờ qua `safeRel()` segment-check chặn
+  `..` traversal · artifact dist dir (js/go/rust) → zip in-memory `<id>.zip`
+  (`services/zip.js`, zero-dep deflate) thay vì `EISDIR`500 — contract
+  Node/Go giống nhau, regression test RED→GREEN cả2.
 
 ## [1.0.0] - 2026-12-02
 

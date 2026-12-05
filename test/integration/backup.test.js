@@ -218,6 +218,25 @@ describe('Backup / restore (free-plan survival)', () => {
     assert.equal((await res.json()).error, 'INVALID_FORMAT');
   });
 
+  // ── BUG-034 — path traversal via restore component name ─────────
+  test('builds/../../../evil component → 400, never written outside dataDir (BUG-034)', async () => {
+    const b = await (await j(port(), 'GET', '/api/backup', undefined, token)).json();
+    const raw = Buffer.from('escape-attempt');
+    // regex-only validation accepted ".." segments ([A-Za-z0-9._-]+ matches
+    // "..") → staging wrote path.join(.restore-tmp, name) escaped dataDir.
+    b.files = {
+      'builds/../../../evil.txt': { b64: gzipB64(raw), sha256: sha256(raw), size: raw.length },
+      ...b.files,
+    };
+    const r = await j(port(), 'POST', '/api/restore', { bundle: b }, token);
+    assert.equal(r.status, 400, await r.clone().text());
+    assert.equal((await r.json()).error, 'INVALID_FORMAT');
+    assert.ok(!fs.existsSync(path.join(tmp, 'evil.txt')),
+      'traversal payload must never land outside dataDir');
+    const h = await fetch(`${base}/api/health`);
+    assert.equal(h.status, 200, 'server survived the rejected restore');
+  });
+
   // ── full free-plan roundtrip across child processes ─────────────
   test('roundtrip: fresh instance restores bundle, exits, reboots intact', async () => {
     let a, b, c;
