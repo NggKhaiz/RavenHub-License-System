@@ -43,6 +43,11 @@ func newAuthServer(t *testing.T) *Server {
 			JWTTTLsec:          900,
 			RefreshTTLsec:      604800,
 			JSONBodyBytes:      65536,
+			// build queue defaults (config.LoadEnv parity — the zero value
+			// would make every enqueue QUEUE_FULL / INVALID_ARGUMENT)
+			BuildQueueMax:     10,
+			BuildWorkerIdleMs: 60_000,
+			BuildSourceMax:    262_144,
 		},
 	}
 	dbPath := filepath.Join(t.TempDir(), "x.db")

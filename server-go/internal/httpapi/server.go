@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/NggKhaiz/RavenHub-License-System/server-go/internal/audit"
+	"github.com/NggKhaiz/RavenHub-License-System/server-go/internal/builds"
 	"github.com/NggKhaiz/RavenHub-License-System/server-go/internal/config"
 	"github.com/NggKhaiz/RavenHub-License-System/server-go/internal/crm"
 	"github.com/NggKhaiz/RavenHub-License-System/server-go/internal/fedsync"
@@ -82,6 +83,7 @@ type Server struct {
 	Lic          *licsvc.Service
 	Crm          *crm.Service
 	Fedsync      *fedsync.Client
+	Builds       *builds.Service
 	startedAt    time.Time
 	rateGlobal   *ratelimit.Limiter
 	rateIP       *ratelimit.Limiter
@@ -121,6 +123,7 @@ func New(cfg *config.Config, sdb *sql.DB) (*Server, error) {
 	s.registerValidate()
 	s.registerCRM()
 	s.registerFed()
+	s.registerBuilds()
 	// MODE=node: manual sync route + optional interval (Node app.js parity)
 	if cfg.Mode == "node" {
 		s.mux.Handle("/api/sync", wrap(s.authGuard(s.handleSync)))
@@ -154,6 +157,7 @@ func (s *Server) bindDB(sdb *sql.DB) error {
 	s.Lic = licsvc.New(sdb, chain, s.Cfg)
 	s.Crm = crm.New(sdb, chain)
 	s.Fedsync = fedsync.New(s.Cfg.Fed, sdb, chain)
+	s.Builds = builds.New(sdb, chain, s.Cfg)
 	return nil
 }
 
@@ -242,6 +246,14 @@ func (s *Server) parseJSONBody(w *headerWriter, r *http.Request) (*http.Request,
 	limit := int64(s.Cfg.Limits.JSONBodyBytes)
 	if r.URL.Path == "/api/restore" {
 		limit = restoreBodyLimit // Node express.json({limit:'64mb'}) route override
+	}
+	if r.URL.Path == "/api/builds" {
+		// POST /builds: source up to buildSourceMax (JSON-encoded ~3/4 raw)
+		kb := (s.Cfg.Limits.BuildSourceMax + 1023) / 1024 + 16
+		if kb < 8 {
+			kb = 8
+		}
+		limit = int64(kb) * 1024
 	}
 	body, err := io.ReadAll(io.LimitReader(r.Body, limit+1))
 	if err != nil {
