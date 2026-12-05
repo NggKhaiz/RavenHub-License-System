@@ -158,7 +158,7 @@ jobs:
       # ~15MB vs Node's ~117MB on Render free).
       - name: Build Go image (no push)
         run: |
-          docker build -f Dockerfile.go -t foxforge:go > /tmp/goimg.log 2>&1 || {
+          docker build -f Dockerfile.go -t foxforge:go . > /tmp/goimg.log 2>&1 || {
             tail -40 /tmp/goimg.log | while IFS= read -r l; do echo "::error title=DockerGo-build::$l"; done
             exit 1
           }
