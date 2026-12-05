@@ -145,7 +145,7 @@ Mọi phase kết thúc bằng **BUG SWEEP** trước khi sang phase sau:
 
 ---
 
-## Phase 7 — GO REWRITE (server-go/) — ĐANG LÀM
+## Phase 7 — GO REWRITE (server-go/) ✅ HOÀN THÀNH (2026-12-05)
 
 - **Quyết định (user,2026-12-04)**: rewrite TOÀN BỘ server bằng **Go** (chọn Go: compile nhanh, stdlib đủ, ít surprise khi CI-first) — một binary, RSS mục tiêu ~15MB thay ~117MB cho Render free. Node giữ nguyên làm **spec/reference** +246 test đang xanh (chưa xóa).
 - **Kỷ luật CI-first**: sandbox KHÔNG có Go toolchain (GitHub release-asset → objects.githubusercontent.com bị chặn) → mọi compiler/test message phải nổi thành **check-run annotation** (job log = blob host không đọc được). Loop: viết → push → chờ ~2ph → sửa từ annotation.
@@ -158,6 +158,8 @@ Mọi phase kết thúc bằng **BUG SWEEP** trước khi sang phase sau:
   - **slice5 ✅ `bf04e9a`**: ffproto (ECDH/HKDF/AEAD/envelope — Node vectors pinned) + handshake init/verify (single-use nonce, replay cache, identity transcript) + federation central (HMAC pull, secret-once, revoke, fed budget) — CI6/6.
   - **slice6 ✅ `52c85ce`**: 6a fedsync Sign/HMAC + SyncOnce pull-loop `10322dd` · 6b backup/restore bundle v1 `5b13da2` · 6c builds queue + `engines/engined.mjs` subprocess `52c85ce` — CI6/6 từng bước. settings bỏ (0 routes). BUG-034/035 ghi ở BUGS-LOG.
   - **slice7 ✅**: coverage parity audit — mọi endpoint×method của Node spec đều đã có ≥1 Go test (apps/keys/validate/handshake/auth/CRM/federation/sync/backup/builds + static/404/405/origin/rate/body-limits) · **BUG-031 fixed** (cookie sau commit, 3 call sites) · docs ghi tại đây + BUGS-LOG.
+
+- **Exit ✅ (2026-12-05)**: slices1–7 xanh CI · Node suite246 giữ nguyên (spec) · `Dockerfile.go` (cgo sqlite, non-root, contract y hệt Node image) + CI `docker` health-check CẢ2 image · BUG-031/032/033/034/035 đã log · **cutover Render = việc user** (xem OPERATIONS — Go runtime).
 
 ---
 

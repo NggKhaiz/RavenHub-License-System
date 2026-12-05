@@ -154,6 +154,29 @@ jobs:
           echo "::error title=Docker::/api/health never returned online"
           docker logs ff
           exit 1
+      # Phase 7 — Go image: same health contract, single binary (RSS target
+      # ~15MB vs Node's ~117MB on Render free).
+      - name: Build Go image (no push)
+        run: docker build -f Dockerfile.go -t foxforge:go .
+      - name: Boot + health contract (Go)
+        run: |
+          docker run -d --name ffgo -p 5002:5000 foxforge:go
+          for i in $(seq 1 45); do
+            if curl -sf http://127.0.0.1:5002/api/health | grep -q '"status":"online"'; then
+              echo "go healthy after ${i}s"
+              docker stop ffgo
+              exit 0
+            fi
+            if [ "$(docker inspect -f '{{.State.Running}}' ffgo 2>/dev/null)" != "true" ]; then
+              echo "::error title=DockerGo::container exited before health"
+              docker logs ffgo
+              exit 1
+            fi
+            sleep 1
+          done
+          echo "::error title=DockerGo::/api/health never returned online"
+          docker logs ffgo
+          exit 1
 
   # Phase 7 — Go rewrite of the license server (server-go/).
   # CI-first discipline: the sandbox has no Go toolchain (release assets

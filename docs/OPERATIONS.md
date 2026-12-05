@@ -106,3 +106,11 @@ Không có forgot-password (an toàn — không reset channel để abuse):
 | CI/CD | GitHub Actions |
 | Analytics sự kiện | `GET /api/audit` + `/api/stats` (trong app) |
 | Disk thật | **Không có** — thay bằng backup/restore; upgrade chỉ khi cần >0đ |
+
+## Go runtime (Phase 7 rewrite — `server-go/`)
+
+- **Image**: [`Dockerfile.go`](../Dockerfile.go) — multi-stage `golang:alpine` → `alpine:3.22` (cgo sqlite3), binary `/app/foxforge`, non-root `foxforge` (uid 10001), tini.
+- **Contract y hệt Node image**: `HOST=0.0.0.0` · `PORT=5000` · `DATA_DIR=/app/data` (`VOLUME`) · `RAVEN_ROOT=/app` · `GET /api/health` → `{"status":"online",…}` · HEALTHCHECK wget.
+- **First boot**: identity ECDSA + `jwtSecret` + `sessionPepper` tự sinh vào volume `DATA_DIR` (fail-closed nếu volume read-only) — không bake secret vào image.
+- **CI**: job `docker` build **cả 2 image** và health-contract cả 2 (`foxforge:ci` :5001 · `foxforge:go` :5002).
+- **Cutover Render (khi user sẵn sàng, vẫn0đ)**: đổi Dockerfile path của service sang `Dockerfile.go` → redeploy → cùng env + volume; bundle backup v1 (db + secrets + master + builds) restore được giữa 2 runtime vì schema chung. Node giữ nguyên làm default cho tới lúc user chủ động switch.
