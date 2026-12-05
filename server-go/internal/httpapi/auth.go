@@ -182,9 +182,11 @@ func isUniqueViolation(err error) bool {
 
 // ── issueSession ───────────────────────────────────────────────────────
 
-// issueSession inserts a refresh row + sets the cookie, returns the
-// access token. Caller wraps in Tx together with the audit row.
-func (s *Server) issueSession(tx *sql.Tx, w http.ResponseWriter, username string) (string, error) {
+// issueSession inserts a refresh row and returns the access token plus the
+// ready-made Set-Cookie value. The caller must set the header only AFTER a
+// successful commit (BUG-031: a failed commit must not ship a cookie whose
+// row never landed). Caller wraps in Tx together with the audit row.
+func (s *Server) issueSession(tx *sql.Tx, username string) (string, string, error) {
 	accessToken := authn.SignJWT(username, "access", s.Cfg.JWTSecret, s.Cfg.Limits.JWTTTLsec)
 	raw, hash := authn.NewRefreshToken()
 	now := time.Now().UnixMilli()
@@ -193,14 +195,13 @@ func (s *Server) issueSession(tx *sql.Tx, w http.ResponseWriter, username string
 		"INSERT INTO refresh_tokens (id_hash, username, expires_at, revoked, created_at) VALUES (?,?,?,0,?)",
 		hash, username, expires, now,
 	); err != nil {
-		return "", err
+		return "", "", err
 	}
 	if _, err := tx.Exec("DELETE FROM refresh_tokens WHERE expires_at < ?", now); err != nil {
-		return "", err
+		return "", "", err
 	}
 	secure := s.Cfg.Env == "production"
-	w.Header().Set("Set-Cookie", makeRefreshCookie(raw, s.Cfg.Limits.RefreshTTLsec, secure))
-	return accessToken, nil
+	return accessToken, makeRefreshCookie(raw, s.Cfg.Limits.RefreshTTLsec, secure), nil
 }
 
 // ── routes ─────────────────────────────────────────────────────────────
@@ -290,7 +291,7 @@ func (s *Server) handleBootstrap(w http.ResponseWriter, r *http.Request) error {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "WEAK_PASSWORD"})
 		return nil
 	}
-	var token string
+	var token, setCookie string
 	err = txWrap(s.DB, func(tx *sql.Tx) error {
 		if _, err := tx.Exec(
 			"INSERT INTO admins (username, password_hash, totp_secret, totp_enabled, created_at) VALUES (?,?,?,?,?)",
@@ -298,11 +299,11 @@ func (s *Server) handleBootstrap(w http.ResponseWriter, r *http.Request) error {
 		); err != nil {
 			return err
 		}
-		t, err := s.issueSession(tx, w, body.Username)
+		t, ck, err := s.issueSession(tx, body.Username)
 		if err != nil {
 			return err
 		}
-		token = t
+		token, setCookie = t, ck
 		_, err = s.Audit.RecordInTx(tx, body.Username, "auth.bootstrap", body.Username, nil)
 		return err
 	})
@@ -313,6 +314,8 @@ func (s *Server) handleBootstrap(w http.ResponseWriter, r *http.Request) error {
 		}
 		return err
 	}
+	// cookie ships only after the commit landed (BUG-031)
+	w.Header().Set("Set-Cookie", setCookie)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "token": token})
 	return nil
 }
@@ -353,19 +356,21 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) error {
 			return nil
 		}
 	}
-	var token string
+	var token, setCookie string
 	err = txWrap(s.DB, func(tx *sql.Tx) error {
-		t, err := s.issueSession(tx, w, admin.Username)
+		t, ck, err := s.issueSession(tx, admin.Username)
 		if err != nil {
 			return err
 		}
-		token = t
+		token, setCookie = t, ck
 		_, err = s.Audit.RecordInTx(tx, admin.Username, "auth.login", admin.Username, nil)
 		return err
 	})
 	if err != nil {
 		return err
 	}
+	// cookie ships only after the commit landed (BUG-031)
+	w.Header().Set("Set-Cookie", setCookie)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"token":       token,
 		"username":    admin.Username,
@@ -421,6 +426,7 @@ func (s *Server) handleRefresh(w http.ResponseWriter, r *http.Request) error {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "UNAUTHORIZED"})
 		return nil
 	}
+	var setCookie string
 	err = txWrap(s.DB, func(tx *sql.Tx) error {
 		nraw, nhash := authn.NewRefreshToken()
 		if _, err := tx.Exec(
@@ -433,13 +439,15 @@ func (s *Server) handleRefresh(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		secure := s.Cfg.Env == "production"
-		w.Header().Set("Set-Cookie", makeRefreshCookie(nraw, s.Cfg.Limits.RefreshTTLsec, secure))
+		setCookie = makeRefreshCookie(nraw, s.Cfg.Limits.RefreshTTLsec, secure)
 		_, err := s.Audit.RecordInTx(tx, admin.Username, "auth.refresh", admin.Username, nil)
 		return err
 	})
 	if err != nil {
 		return err
 	}
+	// rotated cookie ships only after the commit landed (BUG-031)
+	w.Header().Set("Set-Cookie", setCookie)
 	writeJSON(w, http.StatusOK, map[string]string{
 		"token": authn.SignJWT(admin.Username, "access", s.Cfg.JWTSecret, s.Cfg.Limits.JWTTTLsec),
 	})

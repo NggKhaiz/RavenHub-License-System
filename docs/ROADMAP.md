@@ -157,7 +157,7 @@ Mọi phase kết thúc bằng **BUG SWEEP** trước khi sang phase sau:
   - **slice4 ✅ `b6f69d2`**: CRM (customers/deals/key-link/CEO snapshot) + stats/audit read + platform metrics + BUG-033 triple fix — CI6/6.
   - **slice5 ✅ `bf04e9a`**: ffproto (ECDH/HKDF/AEAD/envelope — Node vectors pinned) + handshake init/verify (single-use nonce, replay cache, identity transcript) + federation central (HMAC pull, secret-once, revoke, fed budget) — CI6/6.
   - **slice6 ✅ `52c85ce`**: 6a fedsync Sign/HMAC + SyncOnce pull-loop `10322dd` · 6b backup/restore bundle v1 `5b13da2` · 6c builds queue + `engines/engined.mjs` subprocess `52c85ce` — CI6/6 từng bước. settings bỏ (0 routes). BUG-034/035 ghi ở BUGS-LOG.
-  - slice7: coverage parity (mọi endpoint ≥1 test Go) + docs.
+  - **slice7 ✅**: coverage parity audit — mọi endpoint×method của Node spec đều đã có ≥1 Go test (apps/keys/validate/handshake/auth/CRM/federation/sync/backup/builds + static/404/405/origin/rate/body-limits) · **BUG-031 fixed** (cookie sau commit, 3 call sites) · docs ghi tại đây + BUGS-LOG.
 
 ---
 
