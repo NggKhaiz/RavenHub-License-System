@@ -39,16 +39,37 @@
   <main id="main">
     <!-- HERO — alone on the first screen -->
     <section class="hero">
-      <div class="wrap">
-        <h1>License protection that <span class="accent-word">holds up</span> under attack.</h1>
-        <p class="lede">
-          FOXFORGE issues tamper-checked keys, binds them to hardware, and answers
-          a validation in single-digit milliseconds. One CLI covers Lua, Luau,
-          Rust, Go and Node.js. The server runs on infrastructure that costs nothing.
-        </p>
-        <div class="cta-row">
-          <a class="btn btn-primary" href="/panel/">Start free, open the panel</a>
-          <a class="btn btn-ghost" href="#quickstart">See the quickstart</a>
+      <div class="wrap hero-grid">
+        <div class="hero-copy">
+          <h1>License protection that <span class="accent-word">holds up</span> under attack.</h1>
+          <p class="lede">
+            FOXFORGE issues tamper-checked keys, binds them to hardware, and answers
+            a validation in single-digit milliseconds. One CLI covers Lua, Luau,
+            Rust, Go and Node.js. The server runs on infrastructure that costs nothing.
+          </p>
+          <div class="cta-row">
+            <a class="btn btn-primary" href="/panel/">Start free, open the panel</a>
+            <a class="btn btn-ghost" href="#quickstart">See the quickstart</a>
+          </div>
+        </div>
+        <div class="hero-art-frame" aria-hidden="true">
+<pre class="hero-art">┌──────────────────────────────────┐
+│  &gt;&gt;   F O X F O R G E   &lt;&lt;       │
+│      source → shield → key       │
+└──────────────────────────────────┘
+             \  ▲      ▲  /
+          ___ '.  ▔▔▔  .' ___
+         /    '-.____.-'    \
+        |   ▄▄▄▄▄▄▄▄▄▄▄▄▄   |
+        |   ▓  F F 1  K E Y ▓|
+         \  ▀▀▀▀▀▀▀▀▀▀▀▀▀  /
+          '--.__   __.--'
+               | |
+          _____| |_____
+         /  ~^~ FORGE ~^~ \
+        /__________________\
+   [##] 12 layers · p95 ≤5ms  [##]</pre>
+          <span class="art-sweep"></span>
         </div>
       </div>
     </section>
@@ -113,42 +134,42 @@
         <div class="ledger">
           <div class="ledger-row">
             <div class="ledger-term">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg>
+              <span class="led-glyph" aria-hidden="true">#</span>
               Twelve layers
             </div>
             <p class="ledger-desc">AES-256-GCM at rest, ECDH P-256 handshake, ECDSA per-app keys, HMAC-checked key format, nonce anti-replay, hardware binding, fail-closed offline gates, rate-limited validation, origin-gated admin API, audit chain, config MAC, encrypted rollback-protected cache.</p>
           </div>
           <div class="ledger-row">
             <div class="ledger-term">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg>
+              <span class="led-glyph" aria-hidden="true">></span>
               Local-first builds
             </div>
             <p class="ledger-desc">The <b>foxforge</b> CLI protects files on your machine: source and keys never leave the workstation. Server-side builds are optional, queued, and isolated from validation traffic.</p>
           </div>
           <div class="ledger-row">
             <div class="ledger-term">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h10M4 17h7"/><circle cx="18" cy="15" r="3"/></svg>
+              <span class="led-glyph" aria-hidden="true">~</span>
               Five runtimes
             </div>
             <p class="ledger-desc">Luau and Lua for Roblox, plus Rust, Go and Node.js. One FF1 envelope everywhere, so a single license server covers every product you ship.</p>
           </div>
           <div class="ledger-row">
             <div class="ledger-term">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19V5M4 19h16"/><path d="M8 15l3-4 3 2 4-6"/></svg>
+              <span class="led-glyph" aria-hidden="true">%</span>
               Operations included
             </div>
             <p class="ledger-desc">Issue keys, bind customers, move deals, read revenue from the CEO dashboard. CRM, federation and the audit trail ship in the same binary you already run.</p>
           </div>
           <div class="ledger-row">
             <div class="ledger-term">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>
+              <span class="led-glyph" aria-hidden="true">@</span>
               Free servers stay online
             </div>
             <p class="ledger-desc">Batch federation sync, strict rate budgets and an isolated build queue keep a free-tier instance responsive. The load harness re-proves the budget on every release.</p>
           </div>
           <div class="ledger-row">
             <div class="ledger-term">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5h14v14H5z"/><path d="M8 9h8M8 12h8M8 15h5"/></svg>
+              <span class="led-glyph" aria-hidden="true">=</span>
               Evidence, not vibes
             </div>
             <p class="ledger-desc">Every admin action lands on an HMAC-keyed ledger. An attacker who only holds the database cannot rewrite history, and the dashboard re-verifies the chain on each read.</p>
@@ -229,27 +250,27 @@ npm start
         </p>
         <div class="sec-list">
           <div class="sec-item">
-            <h3><svg class="sec-glyph" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 9-7 9-7-9 7-9z"/></svg>Secrets at rest</h3>
+            <h3><span class="sec-glyph" aria-hidden="true">//</span>Secrets at rest</h3>
             <p>Database fields encrypted with AES-256-GCM under a machine key. A missing keyring fails closed, never open.</p>
           </div>
           <div class="sec-item">
-            <h3><svg class="sec-glyph" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 9-7 9-7-9 7-9z"/></svg>Key format integrity</h3>
+            <h3><span class="sec-glyph" aria-hidden="true">//</span>Key format integrity</h3>
             <p>Every key carries an HMAC checksum in its own domain. One flipped character fails precheck before any network call.</p>
           </div>
           <div class="sec-item">
-            <h3><svg class="sec-glyph" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 9-7 9-7-9 7-9z"/></svg>Replay and brute force</h3>
+            <h3><span class="sec-glyph" aria-hidden="true">//</span>Replay and brute force</h3>
             <p>Nonce anti-replay on the handshake and a validation failure budget make online guessing expensive by design.</p>
           </div>
           <div class="sec-item">
-            <h3><svg class="sec-glyph" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 9-7 9-7-9 7-9z"/></svg>Admin surface</h3>
+            <h3><span class="sec-glyph" aria-hidden="true">//</span>Admin surface</h3>
             <p>JWT sessions, strict Origin checks on state changes, rate limits on every admin route, uniform error bodies that leak nothing.</p>
           </div>
           <div class="sec-item">
-            <h3><svg class="sec-glyph" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 9-7 9-7-9 7-9z"/></svg>Audit chain</h3>
+            <h3><span class="sec-glyph" aria-hidden="true">//</span>Audit chain</h3>
             <p>HMAC-linked entries: edit one row and verification breaks. The CEO dashboard re-verifies the chain on every load.</p>
           </div>
           <div class="sec-item">
-            <h3><svg class="sec-glyph" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 9-7 9-7-9 7-9z"/></svg>Artifact defense</h3>
+            <h3><span class="sec-glyph" aria-hidden="true">//</span>Artifact defense</h3>
             <p>Embedded config carries its own MAC. Patch the shipped values and startup refuses to run.</p>
           </div>
         </div>
@@ -280,9 +301,13 @@ npm start
         <strong>FOXFORGE</strong>
         <span class="footer-tag">Rèn giáp cho code của bạn.</span>
       </div>
+      <pre class="foot-art" aria-hidden="true">   /\_/\
+  ( o.o )  foxforge
+   &gt; ^ &lt;   forge on</pre>
       <nav aria-label="Footer">
         <a href="/docs/">Docs</a>
         <a href="/panel/">Panel</a>
+        <a href="/ascii/">ASCII studio</a>
         <a href="https://github.com/NggKhaiz/RavenHub-License-System">GitHub</a>
         <a href="https://github.com/NggKhaiz/RavenHub-License-System/blob/HEAD/SECURITY.md">Security</a>
         <a href="https://github.com/NggKhaiz/RavenHub-License-System/blob/HEAD/docs/REBUILD-PLAN.md">Roadmap</a>
