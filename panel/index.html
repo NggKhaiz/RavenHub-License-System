@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="en" data-theme="mocha">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="dark" />
+  <title>FoxForge · Control</title>
+  <link rel="icon" href="/panel/assets/favicon-64.png" />
+  <link rel="stylesheet" href="/panel/styles.css" />
+</head>
+<body>
+  <a class="skip" href="#main-content">Skip to content</a>
+
+  <!-- LOGIN -->
+  <div id="login-view">
+    <form class="auth-card" id="login-form" autocomplete="on">
+      <div class="brand">
+        <img src="/panel/assets/favicon-64.png" alt="FoxForge" width="44" height="44" />
+        <div><h1>FoxForge</h1><small>license control</small></div>
+      </div>
+      <div class="field">
+        <label for="username">Username</label>
+        <input id="username" name="username" autocomplete="username" required spellcheck="false" />
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required />
+      </div>
+      <div id="totp-wrap" class="field hidden">
+        <label for="totp">2FA code</label>
+        <input id="totp" name="totp" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" />
+      </div>
+      <button type="submit" id="login-btn">Sign in</button>
+      <div class="err" id="login-err" role="alert"></div>
+      <div class="hint hidden" id="setup-hint">First run? Create the first admin account below.</div>
+      <button type="button" class="ghost hidden" id="setup-btn">Create first admin</button>
+    </form>
+  </div>
+
+  <!-- APP -->
+  <div id="app-view" class="hidden">
+    <aside class="sidebar">
+      <div class="brand side-brand">
+        <img src="/panel/assets/favicon-64.png" alt="" width="34" height="34" />
+        <div><h1>FoxForge</h1><small>license control</small></div>
+      </div>
+      <nav class="nav" aria-label="Sections">
+        <button type="button" class="navbtn active" data-view="dashboard" aria-current="page">Dashboard</button>
+        <button type="button" class="navbtn" data-view="customers">Customers</button>
+        <button type="button" class="navbtn" data-view="apps">Apps</button>
+        <button type="button" class="navbtn" data-view="keys">Keys</button>
+        <button type="button" class="navbtn" data-view="audit">Audit</button>
+        <button type="button" class="navbtn" data-view="settings">Settings</button>
+      </nav>
+      <div class="side-foot">
+        <span id="who-user"></span>
+        <button class="ghost" id="logout-btn" type="button">Sign out</button>
+      </div>
+    </aside>
+
+    <div class="content" id="main-content" tabindex="-1">
+      <!-- ── CEO DASHBOARD ── -->
+      <section id="view-dashboard" class="view">
+        <div class="grid" id="ceo-grid">
+          <div class="stat"><div class="k">Revenue · 30d</div><div class="v ok" id="ceo-rev30">–</div><div class="sub" id="ceo-rev30n"></div></div>
+          <div class="stat"><div class="k">Revenue · all time</div><div class="v peach" id="ceo-revall">–</div><div class="sub" id="ceo-won-n"></div></div>
+          <div class="stat"><div class="k">Open pipeline</div><div class="v" id="ceo-open">–</div><div class="sub" id="ceo-open-n"></div></div>
+          <div class="stat"><div class="k">Customers</div><div class="v" id="ceo-cust">–</div><div class="sub" id="ceo-cust-split"></div></div>
+          <div class="stat"><div class="k">Licenses</div><div class="v" id="ceo-lic">–</div><div class="sub" id="ceo-lic-sub"></div></div>
+          <div class="stat"><div class="k">Validations 24h</div><div class="v ok" id="ceo-v24">–</div><div class="sub" id="ceo-v24-sub"></div></div>
+          <div class="stat"><div class="k">Audit chain</div><div class="v" id="ceo-audit">–</div><div class="sub">HMAC-keyed, tamper-evident</div></div>
+          <div class="stat"><div class="k">Platform</div><div class="v" id="ceo-health">–</div><div class="sub" id="ceo-health-sub"></div></div>
+        </div>
+
+        <div class="panel">
+          <h2>Build queue <span class="tag" id="ceo-queue-tag"></span></h2>
+          <table>
+            <thead><tr><th>Pending</th><th>Running</th><th>Done</th><th>Failed</th></tr></thead>
+            <tbody><tr id="ceo-queue-row"><td>–</td><td>–</td><td>–</td><td>–</td></tr></tbody>
+          </table>
+        </div>
+
+        <div class="panel">
+          <h2>Federation nodes <span class="tag" id="ceo-fed-tag"></span></h2>
+          <table id="fed-table">
+            <thead><tr><th>Node</th><th class="col-hide">ID</th><th>App</th><th class="col-hide">Last pull</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <div class="empty hidden" id="fed-empty">No nodes yet. Register one to sync keys in batches.</div>
+          <form class="issue" id="fed-form">
+            <div><label for="fed-app">App slug</label><input id="fed-app" placeholder="demo" required list="app-slug-list" /></div>
+            <div><label for="fed-name">Node name</label><input id="fed-name" placeholder="studio-office" required maxlength="64" /></div>
+            <button type="submit">Register node</button>
+          </form>
+          <p class="hint hidden" id="fed-secret"></p>
+        </div>
+      </section>
+
+      <!-- ── CUSTOMERS (CRM) ── -->
+      <section id="view-customers" class="view hidden">
+        <div class="panel" id="cust-detail" hidden>
+          <h2><span id="cd-name">Customer</span> <span class="tag" id="cd-sub"></span></h2>
+          <div class="cd-body">
+            <div class="cd-col">
+              <label for="cd-status">Status</label>
+              <select id="cd-status">
+                <option>lead</option><option>active</option><option>churned</option>
+              </select>
+              <label for="cd-notes">Notes</label>
+              <textarea id="cd-notes" rows="3" maxlength="2000" placeholder="Context, follow-ups, contract details…"></textarea>
+              <div class="row-actions">
+                <button type="button" id="cd-save">Save changes</button>
+                <button type="button" class="ghost" id="cd-delete">Delete customer</button>
+              </div>
+              <p class="hint" id="cd-delete-hint" hidden>Press again to confirm: licenses are kept, only the link clears.</p>
+            </div>
+            <div class="cd-col">
+              <h3>Deals</h3>
+              <ul class="deal-list" id="cd-deals"></ul>
+              <form class="mini" id="deal-form">
+                <div class="mini-row">
+                  <input id="deal-title" placeholder="Deal title" required maxlength="160" aria-label="Deal title" />
+                  <input id="deal-amount" type="number" min="0" max="100000000000" step="1" placeholder="USD" required aria-label="Amount in USD" />
+                  <button type="submit">Add deal</button>
+                </div>
+              </form>
+              <h3>Licenses</h3>
+              <ul class="lic-list" id="cd-licenses"></ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h2>Customers <span class="tag" id="cust-tag"></span></h2>
+          <table id="cust-table">
+            <thead><tr>
+              <th>Name</th><th class="col-hide">Email</th><th>Status</th>
+              <th>Licenses</th><th class="col-hide">Open deals</th><th></th>
+            </tr></thead>
+            <tbody></tbody>
+          </table>
+          <div class="empty hidden" id="cust-empty">No customers yet. Add your first below.</div>
+          <form class="issue" id="cust-form">
+            <div><label for="cust-name">Name</label><input id="cust-name" placeholder="Acme Studios" required maxlength="120" /></div>
+            <div><label for="cust-email">Email</label><input id="cust-email" type="email" placeholder="ceo@acme.dev" maxlength="200" spellcheck="false" /></div>
+            <div><label for="cust-company">Company</label><input id="cust-company" maxlength="200" placeholder="Optional" /></div>
+            <div><label for="cust-status">Status</label>
+              <select id="cust-status"><option>lead</option><option>active</option><option>churned</option></select>
+            </div>
+            <button type="submit">Add customer</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- ── APPS ── -->
+      <section id="view-apps" class="view hidden">
+        <div class="panel">
+          <h2>Applications <span class="tag" id="apps-tag"></span></h2>
+          <table id="apps-table">
+            <thead><tr><th>Slug</th><th>Name</th><th class="col-hide">Prefix</th><th>Status</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <div class="empty hidden" id="apps-empty">No apps yet. Create one below.</div>
+          <form class="issue" id="app-form">
+            <div><label for="app-name">New app name</label><input id="app-name" placeholder="My Tool" required /></div>
+            <div><label for="app-prefix">Key prefix</label><input id="app-prefix" placeholder="FOX" pattern="[A-Za-z0-9_-]{1,32}" spellcheck="false" /></div>
+            <button type="submit">Create app</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- ── KEYS ── -->
+      <section id="view-keys" class="view hidden">
+        <div class="panel">
+          <h2>Issued keys <span class="tag" id="keys-tag"></span>
+            <span class="row-actions">
+              <select id="keys-app" aria-label="Filter by app"><option value="">All apps</option></select>
+            </span>
+          </h2>
+          <table id="keys-table">
+            <thead><tr>
+              <th>Key</th><th class="col-hide">App</th><th>Customer</th>
+              <th class="col-hide">Expires</th><th>Status</th>
+            </tr></thead>
+            <tbody></tbody>
+          </table>
+          <div class="empty hidden" id="keys-empty">No keys issued yet. Issue one below.</div>
+          <form class="issue" id="key-form">
+            <div><label for="key-app">App slug</label><input id="key-app" placeholder="demo" required list="app-slug-list" spellcheck="false" /></div>
+            <div><label for="key-customer">Customer</label>
+              <select id="key-customer"><option value="">None</option></select>
+            </div>
+            <div><label for="key-expiry">Expiry</label>
+              <select id="key-expiry">
+                <option>hourly</option><option>daily</option><option>weekly</option>
+                <option selected>monthly</option><option>lifetime</option>
+              </select>
+            </div>
+            <div><label for="key-devices">Devices</label><input id="key-devices" type="number" min="1" max="64" value="1" /></div>
+            <div><label for="key-count">Count</label><input id="key-count" type="number" min="1" max="50" value="1" /></div>
+            <button type="submit">Issue key</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- ── AUDIT ── -->
+      <section id="view-audit" class="view hidden">
+        <div class="panel">
+          <h2>Audit chain
+            <span class="tag" id="audit-verify-tag">–</span>
+            <span class="row-actions"><button type="button" class="ghost" id="audit-refresh">Refresh</button></span>
+          </h2>
+          <p class="hint" id="audit-hint">HMAC-keyed ledger: editing any historical row breaks verification.</p>
+          <table id="audit-table">
+            <thead><tr><th class="col-hide">Time</th><th>Actor</th><th>Action</th><th>Subject</th><th class="col-hide">Detail</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <div class="empty hidden" id="audit-empty">No entries recorded yet.</div>
+        </div>
+      </section>
+
+      <!-- ── SETTINGS ── -->
+      <section id="view-settings" class="view hidden">
+        <div class="panel">
+          <h2>Account</h2>
+          <div class="cd-body">
+            <div class="cd-col">
+              <h3>Session</h3>
+              <p class="hint">Signed in as <strong id="set-username">–</strong> · 2FA
+                <span class="pill" id="set-totp">–</span></p>
+              <h3>Change password</h3>
+              <form id="pw-form">
+                <div class="field">
+                  <label for="pw-current">Current password</label>
+                  <input id="pw-current" type="password" autocomplete="current-password" required />
+                </div>
+                <div class="field">
+                  <label for="pw-next">New password (min 10 characters)</label>
+                  <input id="pw-next" type="password" autocomplete="new-password" required minlength="10" />
+                </div>
+                <div class="field">
+                  <label for="pw-confirm">Repeat new password</label>
+                  <input id="pw-confirm" type="password" autocomplete="new-password" required minlength="10" />
+                </div>
+                <div class="field hidden" id="pw-totp-wrap">
+                  <label for="pw-totp">2FA code</label>
+                  <input id="pw-totp" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" />
+                </div>
+                <div class="row-actions"><button type="submit">Update password</button></div>
+                <p class="hint">Rotating the password signs out every other device.</p>
+              </form>
+            </div>
+            <div class="cd-col">
+              <h3>Two-factor authentication</h3>
+              <p class="hint">Time-based one-time passwords (RFC 6238) with your existing authenticator app.</p>
+              <div class="row-actions">
+                <button type="button" id="totp-setup">Set up 2FA</button>
+              </div>
+              <div id="totp-panel" hidden>
+                <p class="hint">Add this to your authenticator app, then enter the 6-digit code:</p>
+                <p><a id="totp-link" href="#"><code id="totp-secret"></code></a></p>
+                <form id="totp-form">
+                  <div class="field">
+                    <label for="totp-code">6-digit code</label>
+                    <input id="totp-code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required />
+                  </div>
+                  <div class="row-actions"><button type="submit">Activate 2FA</button></div>
+                </form>
+              </div>
+            </div>
+            <div class="cd-col wide">
+              <h3>Backup &amp; restore</h3>
+              <p class="hint">Free instances erase all data on every redeploy, so download a
+                snapshot before deploying and restore it here once the fresh instance is up.</p>
+              <div class="row-actions">
+                <button type="button" id="backup-dl">Download backup</button>
+              </div>
+              <div class="row-actions">
+                <button type="button" id="backup-pick" class="ghost">Restore from a file…</button>
+                <input type="file" id="backup-file" accept="application/json,.json" hidden />
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <datalist id="app-slug-list"></datalist>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="/panel/app.js"></script>
+</body>
+</html>

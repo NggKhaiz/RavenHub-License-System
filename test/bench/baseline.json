@@ -1,0 +1,22 @@
+{
+  "comment": "Phase5 regression gate for http-validate. Gate = fa32f1b reference table (STANDARDS) — fail if p50 rises >15% over it. currentSandbox = measured2026-12-02 on the session box (both metrics BETTER than the reference; kept for trend, not for gating). host 'runner' replaces gate numbers once the CI job has spoken for its own hardware.",
+  "reference": {
+    "source": "fa32f1b (STANDARDS bench table,2026-11-21)",
+    "seqP50": 1.51,
+    "conc8P50": 7.57
+  },
+  "gate": {
+    "host": "sandbox-provisional",
+    "seqP50": 1.51,
+    "conc8P50": 7.57,
+    "tolerance": 0.15
+  },
+  "currentSandbox": {
+    "date": "2026-12-02",
+    "node": "v22.22.3",
+    "seqP50": 1.1,
+    "conc8P50": 7.3,
+    "seqMean": 1.24,
+    "conc8Mean": 7.52
+  }
+}

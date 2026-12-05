@@ -1,83 +1,42 @@
-```
-# Dependencies
-node_modules/
-
-# Environment
+# ── Secrets & runtime data (KHÔNG BAO GIỜ commit) ──
 .env
-.env.local
 .env.*
+!.env.example
+data/
+*.db
+*.db-shm
+*.db-wal
 
-# Logs and temp files
-*.log
-*.tmp
-*.swp
+# ── Build outputs ──
+dist/
+release/
+.pkg-cache/
+*.jsc
+.license_cache
+.cypher-token.json
+.cypher-permit
+cypher-backup.enc
 
-# Editors
-.vscode/
-.idea/
-
-# Python
-__pycache__/
-*.pyc
-*.pyo
-*.pyd
-.Python
-venv/
-.venv/
-.env
-.env.local
-.env.*
-.mypy_cache/
-.pytest_cache/
-.coverage
-coverage/
-htmlcov/
-
-# Node.js
+# ── Dependencies & tooling ──
 node_modules/
 npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-node_modules/
-dist/
-build/
-.nyc_output/
+.go-cache/
+.rust-target/
+
+# ── OS / editor ──
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/
+
+# ── Test artifacts ──
+test/.tmp/
 coverage/
-*.log
 
-# Build outputs
-dist/
-build/
-target/
-*.o
-*.obj
-*.exe
-*.dll
-*.so
-*.a
-*.out
+# third-party skill clones + local skill install sources
+.skills/
+.claude/
 
-# Compressed files
-*.zip
-*.gz
-*.tar
-*.tgz
-*.bz2
-*.xz
-*.7z
-*.rar
-*.zst
-*.lz4
-*.lzh
-*.cab
-*.arj
-*.rpm
-*.deb
-*.Z
-*.lz
-*.lzo
-*.tar.gz
-*.tar.bz2
-*.tar.xz
-*.tar.zst
-```
+# starlight/astro build caches (docs-site/)
+.astro/

@@ -1,35 +1,50 @@
 {
-  "name": "ravenhubz-license-system",
-  "version": "3.0.0",
-  "description": "Hệ thống license với web dashboard, TUI check key, obfuscation maximum, auto upload catbox.moe",
-  "main": "server.cjs",
+  "name": "ravenhub",
+  "version": "1.0.0",
+  "description": "RavenHub — multi-language code protection & licensing platform (Node.js, Lua, LuaU, Go, Rust). Security-first, zero-cost operation.",
+  "type": "module",
+  "private": true,
+  "main": "server/src/index.js",
+  "engines": {
+    "node": ">=20.0.0"
+  },
   "scripts": {
-    "start": "node server.cjs",
-    "dev": "node --watch server.cjs",
-    "build": "cd build-tool && node build-protected.cjs",
-    "admin": "node admin-cli.cjs"
+    "start": "node server/src/index.js",
+    "dev": "node --watch server/src/index.js",
+    "protect": "node packages/cli/src/index.js protect",
+    "test": "node --test test/unit/*.test.js test/integration/*.test.js",
+    "test:unit": "node --test test/unit/*.test.js",
+    "test:pen": "node --test test/integration/p2.test.js test/integration/harden.test.js",
+    "test:load": "node test/load/index.js",
+    "test:soak": "node test/load/soak.js",
+    "bench": "node test/bench/hotpath.mjs && bun test/bench/hotpath.mjs",
+    "docs:build": "npm --prefix docs-site run build"
   },
   "dependencies": {
-    "@libsql/client": "^0.14.0",
-    "axios": "^1.18.1",
-    "cors": "^2.8.6",
-    "crypto-js": "^4.2.0",
-    "dotenv": "^17.4.2",
-    "express": "^4.22.2",
-    "express-rate-limit": "^8.5.2",
-    "form-data": "^4.0.6",
-    "helmet": "^8.2.0",
-    "javascript-obfuscator": "^5.4.3",
-    "node-fetch": "^3.3.2",
-    "pkg": "^5.8.1",
-    "sql.js": "^1.14.1",
-    "sqlite3": "^6.0.1",
-    "uuid": "^14.0.1"
+    "better-sqlite3": "9.6.0",
+    "express": "^4.21.2",
+    "bytenode": "^1.5.7",
+    "esbuild": "^0.28.2",
+    "fengari": "^0.1.5",
+    "javascript-obfuscator": "^4.1.1"
   },
-  "engines": {
-    "node": ">=18.0.0"
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/NggKhaiz/RavenHub-License-System"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC"
+  "author": "RavenHub",
+  "license": "SEE LICENSE IN LICENSE.md",
+  "keywords": [
+    "licensing",
+    "obfuscation",
+    "hwid",
+    "code-protection",
+    "lua",
+    "luau",
+    "bytenode",
+    "garble"
+  ],
+  "bin": {
+    "foxforge": "./packages/cli/src/index.js"
+  }
 }

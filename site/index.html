@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" content="#1e1e2e" />
+  <title>FOXFORGE · License protection for Lua, Rust, Go &amp; Node</title>
+  <meta name="description" content="Self-hosted license server and source protection. HMAC-checked FF1 keys, hardware binding, sub-5ms validation, CRM and CEO dashboard. Free forever, run it yourself." />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="FOXFORGE · License protection that holds up under attack" />
+  <meta property="og:description" content="Tamper-checked keys, hardware binding, sub-5ms validation. Lua, Luau, Rust, Go and Node. Self-hosted, open source, zero infrastructure cost." />
+  <meta property="og:site_name" content="FOXFORGE" />
+  <meta property="og:image" content="/panel/assets/og-foxforge.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="icon" href="/panel/assets/favicon-64.png" width="64" height="64" />
+  <link rel="stylesheet" href="/site/landing.css" />
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="wrap header-row">
+      <a class="brand" href="/">
+        <img src="/panel/assets/favicon-64.png" alt="" width="30" height="30" />
+        <span>FOXFORGE</span>
+      </a>
+      <nav aria-label="Primary">
+        <a href="#system">System</a>
+        <a href="#workflow">Workflow</a>
+        <a href="#quickstart">Quickstart</a>
+        <a href="#security">Security</a>
+        <a href="/docs/">Docs</a>
+      </nav>
+      <a class="btn btn-primary header-cta" href="/panel/">Open panel</a>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- HERO — alone on the first screen -->
+    <section class="hero">
+      <div class="wrap hero-grid">
+        <div class="hero-copy">
+          <h1>License protection that <span class="accent-word">holds up</span> under attack.</h1>
+          <p class="lede">
+            FOXFORGE issues tamper-checked keys, binds them to hardware, and answers
+            a validation in single-digit milliseconds. One CLI covers Lua, Luau,
+            Rust, Go and Node.js. The server runs on infrastructure that costs nothing.
+          </p>
+          <div class="cta-row">
+            <a class="btn btn-primary" href="/panel/">Start free, open the panel</a>
+            <a class="btn btn-ghost" href="#quickstart">See the quickstart</a>
+          </div>
+        </div>
+        <div class="hero-art-frame" aria-hidden="true">
+<pre class="hero-art">┌──────────────────────────────────┐
+│  &gt;&gt;   F O X F O R G E   &lt;&lt;       │
+│      source → shield → key       │
+└──────────────────────────────────┘
+             \  ▲      ▲  /
+          ___ '.  ▔▔▔  .' ___
+         /    '-.____.-'    \
+        |   ▄▄▄▄▄▄▄▄▄▄▄▄▄   |
+        |   ▓  F F 1  K E Y ▓|
+         \  ▀▀▀▀▀▀▀▀▀▀▀▀▀  /
+          '--.__   __.--'
+               | |
+          _____| |_____
+         /  ~^~ FORGE ~^~ \
+        /__________________\
+   [##] 12 layers · p95 ≤5ms  [##]</pre>
+          <span class="art-sweep"></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- PROOF — numbers live in the sentence, not in metric cards -->
+    <section class="proof">
+      <div class="wrap">
+        <p>
+          Every request clears <strong>12</strong> hardening layers and a full
+          <strong>FF1</strong> handshake in <strong>256&nbsp;µs</strong> on Bun;
+          measured API p95 stays at <strong>≤5&nbsp;ms</strong> while the build
+          queue never blocks validation.
+        </p>
+      </div>
+    </section>
+
+    <!-- SYSTEM — the dealt moment: live pipeline diagram -->
+    <section id="system" class="section">
+      <div class="wrap">
+        <h2>What happens when a key arrives</h2>
+        <p class="section-lede">
+          Four gates, all fail-closed. A wrong bit anywhere stops the run before
+          a license is ever granted.
+        </p>
+
+        <div class="pipeline-frame">
+          <h3>FF1 validation pipeline</h3>
+          <p class="pipe-sub">Every gate is independent; any refusal ends the request.</p>
+          <svg class="pipeline" viewBox="0 0 980 190" role="img" aria-label="Pipeline: key precheck, encrypted handshake, hardware binding, grant. Each stage fails closed.">
+            <!-- wires -->
+            <path class="pipe-wire" d="M170 95 H250" />
+            <path class="pipe-wire" d="M420 95 H500" />
+            <path class="pipe-wire" d="M670 95 H750" />
+            <path class="pipe-pulse" d="M170 95 H250" />
+            <path class="pipe-pulse p2" d="M420 95 H500" />
+            <path class="pipe-pulse p3" d="M670 95 H750" />
+            <path class="pipe-pulse p4" d="M830 40 H920 V150 H830" />
+            <!-- node 1: precheck -->
+            <rect class="pipe-node" x="20" y="55" width="150" height="80" rx="12" />
+            <text class="pipe-label" x="95" y="88" text-anchor="middle">Key precheck</text>
+            <text class="pipe-meta" x="95" y="112" text-anchor="middle">HMAC · offline</text>
+            <!-- node 2: handshake -->
+            <rect class="pipe-node" x="250" y="55" width="170" height="80" rx="12" />
+            <text class="pipe-label" x="335" y="88" text-anchor="middle">FF1 handshake</text>
+            <text class="pipe-meta" x="335" y="112" text-anchor="middle">ECDH+AEAD · 256µs</text>
+            <!-- node 3: hwid -->
+            <rect class="pipe-node" x="500" y="55" width="170" height="80" rx="12" />
+            <text class="pipe-label" x="585" y="88" text-anchor="middle">Hardware bind</text>
+            <text class="pipe-meta" x="585" y="112" text-anchor="middle">nonce · device ID</text>
+            <!-- node 4: grant -->
+            <rect class="pipe-node-accent" x="750" y="55" width="160" height="80" rx="12" />
+            <text class="pipe-label" x="830" y="88" text-anchor="middle">Grant session</text>
+            <text class="pipe-meta" x="830" y="112" text-anchor="middle">p95 ≤5ms</text>
+            <!-- fail-closed return -->
+            <path class="pipe-wire" d="M830 40 H920 V150 H830" stroke-dasharray="5 6" />
+            <text class="pipe-meta" x="930" y="99" text-anchor="middle">fail</text>
+          </svg>
+          <p class="pipe-legend">Twelve layers clear on every request, nothing is ever logged as a secret, one tamper-evident audit chain records the outcome, and a refusal costs the attacker time.</p>
+        </div>
+
+        <!-- feature ledger: a spec sheet, not a card grid -->
+        <div class="ledger">
+          <div class="ledger-row">
+            <div class="ledger-term">
+              <span class="led-glyph" aria-hidden="true">#</span>
+              Twelve layers
+            </div>
+            <p class="ledger-desc">AES-256-GCM at rest, ECDH P-256 handshake, ECDSA per-app keys, HMAC-checked key format, nonce anti-replay, hardware binding, fail-closed offline gates, rate-limited validation, origin-gated admin API, audit chain, config MAC, encrypted rollback-protected cache.</p>
+          </div>
+          <div class="ledger-row">
+            <div class="ledger-term">
+              <span class="led-glyph" aria-hidden="true">></span>
+              Local-first builds
+            </div>
+            <p class="ledger-desc">The <b>foxforge</b> CLI protects files on your machine: source and keys never leave the workstation. Server-side builds are optional, queued, and isolated from validation traffic.</p>
+          </div>
+          <div class="ledger-row">
+            <div class="ledger-term">
+              <span class="led-glyph" aria-hidden="true">~</span>
+              Five runtimes
+            </div>
+            <p class="ledger-desc">Luau and Lua for Roblox, plus Rust, Go and Node.js. One FF1 envelope everywhere, so a single license server covers every product you ship.</p>
+          </div>
+          <div class="ledger-row">
+            <div class="ledger-term">
+              <span class="led-glyph" aria-hidden="true">%</span>
+              Operations included
+            </div>
+            <p class="ledger-desc">Issue keys, bind customers, move deals, read revenue from the CEO dashboard. CRM, federation and the audit trail ship in the same binary you already run.</p>
+          </div>
+          <div class="ledger-row">
+            <div class="ledger-term">
+              <span class="led-glyph" aria-hidden="true">@</span>
+              Free servers stay online
+            </div>
+            <p class="ledger-desc">Batch federation sync, strict rate budgets and an isolated build queue keep a free-tier instance responsive. The load harness re-proves the budget on every release.</p>
+          </div>
+          <div class="ledger-row">
+            <div class="ledger-term">
+              <span class="led-glyph" aria-hidden="true">=</span>
+              Evidence, not vibes
+            </div>
+            <p class="ledger-desc">Every admin action lands on an HMAC-keyed ledger. An attacker who only holds the database cannot rewrite history, and the dashboard re-verifies the chain on each read.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- WORKFLOW — order carries information -->
+    <section id="workflow" class="section">
+      <div class="wrap">
+        <h2>Three moves from source to revenue</h2>
+        <p class="section-lede">The sequence is the product: issue, protect, prove.</p>
+        <div class="steps-flow">
+          <div class="step-cell">
+            <span class="step-no" aria-hidden="true">1</span>
+            <h3>Issue</h3>
+            <p>Create an app in the panel and issue keys. Each key is an HMAC-checked FF1 envelope with expiry and device limits.</p>
+          </div>
+          <div class="step-cell">
+            <span class="step-no" aria-hidden="true">2</span>
+            <h3>Protect</h3>
+            <p>Run <code>foxforge protect</code> on your entry file. The license system embeds into the artifact and validates against your server.</p>
+          </div>
+          <div class="step-cell">
+            <span class="step-no" aria-hidden="true">3</span>
+            <h3>Prove</h3>
+            <p>Validations, customers and revenue stream into the dashboard. The audit chain proves nothing was rewritten.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- QUICKSTART -->
+    <section id="quickstart" class="section">
+      <div class="wrap">
+        <h2>Quickstart</h2>
+        <p class="section-lede">Two commands to a protected build, one to run the server.</p>
+        <div class="code-grid">
+          <div class="code-block">
+            <div class="code-head">
+              <span>Protect a file (local build)</span>
+              <span class="code-tag">CLI</span>
+            </div>
+<pre><code>npm install -g foxforge
+
+# scaffold config, then protect locally
+foxforge protect ./src/main.lua --lang luau --profile standard
+
+# profiles: lite | standard | extreme</code></pre>
+          </div>
+          <div class="code-block">
+            <div class="code-head">
+              <span>Run the control server</span>
+              <span class="code-tag">Server</span>
+            </div>
+<pre><code>npm install
+npm start
+
+# panel  → /panel/
+# health → /api/health
+# store  → SQLite (no external services)</code></pre>
+          </div>
+        </div>
+        <p class="hint-line">
+          Requires Node.js 20 or Bun. The server binds to 0.0.0.0 behind your
+          reverse proxy; Render and Docker free-tier configs are in the repo.
+        </p>
+      </div>
+    </section>
+
+    <!-- SECURITY -->
+    <section id="security" class="section">
+      <div class="wrap">
+        <h2>Security posture</h2>
+        <p class="section-lede">
+          Threat model: a motivated cracker holding your binary and your database.
+        </p>
+        <div class="sec-list">
+          <div class="sec-item">
+            <h3><span class="sec-glyph" aria-hidden="true">//</span>Secrets at rest</h3>
+            <p>Database fields encrypted with AES-256-GCM under a machine key. A missing keyring fails closed, never open.</p>
+          </div>
+          <div class="sec-item">
+            <h3><span class="sec-glyph" aria-hidden="true">//</span>Key format integrity</h3>
+            <p>Every key carries an HMAC checksum in its own domain. One flipped character fails precheck before any network call.</p>
+          </div>
+          <div class="sec-item">
+            <h3><span class="sec-glyph" aria-hidden="true">//</span>Replay and brute force</h3>
+            <p>Nonce anti-replay on the handshake and a validation failure budget make online guessing expensive by design.</p>
+          </div>
+          <div class="sec-item">
+            <h3><span class="sec-glyph" aria-hidden="true">//</span>Admin surface</h3>
+            <p>JWT sessions, strict Origin checks on state changes, rate limits on every admin route, uniform error bodies that leak nothing.</p>
+          </div>
+          <div class="sec-item">
+            <h3><span class="sec-glyph" aria-hidden="true">//</span>Audit chain</h3>
+            <p>HMAC-linked entries: edit one row and verification breaks. The CEO dashboard re-verifies the chain on every load.</p>
+          </div>
+          <div class="sec-item">
+            <h3><span class="sec-glyph" aria-hidden="true">//</span>Artifact defense</h3>
+            <p>Embedded config carries its own MAC. Patch the shipped values and startup refuses to run.</p>
+          </div>
+        </div>
+        <p class="hint-line">
+          Full threat model and the complete layer list live in
+          <a href="https://github.com/NggKhaiz/RavenHub-License-System/blob/HEAD/SECURITY.md">SECURITY.md</a>.
+        </p>
+      </div>
+    </section>
+
+    <!-- PRICING -->
+    <section class="section pricing">
+      <div class="wrap pricing-inner">
+        <h2>Free forever. Yours to run.</h2>
+        <p>
+          FOXFORGE is open source under this repository. Deploy on the Render
+          free tier, Docker, or the laptop under your desk. Your keys, your
+          database, your rules.
+        </p>
+        <a class="btn btn-primary" href="/panel/">Open the control panel</a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-row">
+      <div>
+        <strong>FOXFORGE</strong>
+        <span class="footer-tag">Rèn giáp cho code của bạn.</span>
+      </div>
+      <pre class="foot-art" aria-hidden="true">   /\_/\
+  ( o.o )  foxforge
+   &gt; ^ &lt;   forge on</pre>
+      <nav aria-label="Footer">
+        <a href="/docs/">Docs</a>
+        <a href="/panel/">Panel</a>
+        <a href="/ascii/">ASCII studio</a>
+        <a href="https://github.com/NggKhaiz/RavenHub-License-System">GitHub</a>
+        <a href="https://github.com/NggKhaiz/RavenHub-License-System/blob/HEAD/SECURITY.md">Security</a>
+        <a href="https://github.com/NggKhaiz/RavenHub-License-System/blob/HEAD/docs/REBUILD-PLAN.md">Roadmap</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

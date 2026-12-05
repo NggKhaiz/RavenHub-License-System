@@ -1,311 +1,125 @@
-# 🌊 RavenHubz License System
+# FOXFORGE — Multi-Language License & Source-Protection System
 
-**Branch:** Beta  
-**Theme:** Tokyo Ocean Developer (Catppuccin Mocha Variant)  
-**Status:** Production Ready
+> **Rèn giáp cho code của bạn** — obfuscate + nhúng key system + tự vận hành trên
+> hạ tầng **0đ**. Protocol **FF1** · CLI `foxforge` · Runtime Bun primary, Node ≥20 floor.
+>
+> Nguyên tắc: **Bảo mật tối đa → Không bao giờ quá tải → 0đ hạ tầng → Tiện lợi**
 
----
+## 🖥 ASCII design studio (mới)
 
-## 🔐 Overview
-
-Hệ thống cấp phép Node.js toàn diện với bảo mật cực cao, tích hợp Web Dashboard để build & upload tự động lên Catbox.moe.
-
-### Core Features
-
-- **Ed25519 Digital Signatures** - Xác thực token không thể giả mạo
-- **HWID Binding** - Khóa license theo phần cứng máy (Mainboard/CPU)
-- **Maximum Obfuscation** - String Array Encoding, Control Flow Flattening, Dead Code Injection
-- **Anti-Debug/Anti-Hook** - Phát hiện debugger, process lạ, timing anomalies
-- **Real-time Monitoring** - Check license status mỗi 30s, security scan mỗi 10s
-- **Auto Build & Upload** - Inject → Obfuscate → Package → Upload Catbox.moe
-
----
-
-## 🏗️ Architecture
-
-```
-┌─────────────────┐      ┌──────────────────┐      ┌─────────────────┐
-│  Web Dashboard  │─────▶│   Server API     │─────▶│   Turso/SQLite  │
-│  (Build Tool)   │      │  (Node.js)       │      │   Database      │
-└─────────────────┘      └──────────────────┘      └─────────────────┘
-                                │
-                                ▼
-                        ┌──────────────────┐
-                        │  Binary Builder  │
-                        │  (pkg + obf)     │
-                        └──────────────────┘
-                                │
-                                ▼
-                        ┌──────────────────┐
-                        │   Catbox.moe     │
-                        │   (File Host)    │
-                        └──────────────────┘
-```
-
----
-
-## 🚀 Quick Start
-
-### 1. Installation
+Bộ **web ASCII design** tự chứa trong [`ascii/`](ascii/) — hero **WebGPU**
+(glyph poster / halftone dither / plasma / matrix), fallback Canvas2D,
+3 tool client-side (image→ASCII, PFP, banner) + chú thích **toolbox các project
+ASCII best-of** để tái sử dụng. Preview + quick start: [`ascii/README.md`](ascii/README.md).
 
 ```bash
-git clone -b Beta https://github.com/NggKhaiz/RavenHub-License-System.git
-cd RavenHub-License-System
+python3 -m http.server 8080 --directory ascii
+```
+
+## Đây là gì?
+
+Dịch vụ **một người vận hành** (self-host, free forever): developer trả tiền để:
+
+1. **Obfuscate/đóng gói** code — local CLI mặc định, server build tuỳ chọn
+2. **Nhúng key system FF1** vào output: ô nhập key chuẩn, check HWID, hạn dùng,
+   fail-closed khi sai (client **không bao giờ** tự "mở" khi mất mạng — gate
+   offline/online theo profile)
+3. Chạy trên **Render free / Docker free** vĩnh viễn
+
+📄 Kế hoạch & bằng chứng benchmark: [`docs/REBUILD-PLAN.md`](docs/REBUILD-PLAN.md)
+🔐 Threat model + 12 lớp hardening: [`SECURITY.md`](SECURITY.md)
+📘 Docs (Starlight → GitHub Pages): `https://nggkhaiz.github.io/RavenHub-License-System/` · trong app: `/docs/`
+
+## Trạng thái — P0 → P7 hoàn tất
+
+| Phase | Nội dung | Trạng thái |
+|---|---|---|
+| P0 | Dọn repo (xoá v1 rác), plan v2, khung mới | ✅ |
+| P1 | Core crypto FF1 (ECDH P-256 · ECDSA · HKDF · envelope) + test | ✅ |
+| P2 | Server central + panel admin + pen-test | ✅ |
+| P3 | SDK Node + CLI + engine Node (esbuild+obf+bytenode) | ✅ |
+| P4 | Engine Lua/LuaU (anti-devmirt) + SDK Lua (FFC2) + hardening 12 lớp | ✅ |
+| P5 | Engine Go (garble) + Rust (CFG/obf) — fail-closed thiếu toolchain | ✅ |
+| P6 | Federation node sync theo lô + build queue 429 + panel stats | ✅ |
+| P7 | Load test (budget §2.3) · persistent build worker · Docker/Render · docs | ✅ |
+
+**Update2026-12 — Go rewrite + ASCII**: server Go song song (`server-go/`,
+59 tests, `Dockerfile.go` single-binary, CI health cả2 image) · Node = spec
+giữ246 test · landing restyle ASCII zero-JS · studio [`ascii/`](ascii/)
+(WebGPU + Canvas2D, txt/ANSI/PNG).
+
+Bench (§2.1): handshake full **256µs trên Bun** (budget ≤300µs) · Zig accelerator
+**không ship** (thua ECDSA/ECDH — chỉ bench thắng mới viết, crypto không thắng).
+Load test thật: **API p95 ≤5ms · RSS ≤105–116MB · build không bao giờ block validate**.
+
+## Hỗ trợ ngôn ngữ
+
+| Ngôn ngữ | Engine protect | SDK runtime | Server build | Ghi chú |
+|---|---|---|---|---|
+| **Lua / LuaU** | ✅ anti-devirt (checksum env, watermark, limbo, VM gate) | ✅ FFC2 Encrypt-then-MAC + lockout | ✅ | hot-path chính |
+| **Node.js / JS** | ✅ esbuild + obfuscator + bytenode (`.jsc`) | ✅ AEAD cache HWID-bound | ✅ | |
+| **Go** | ✅ garble (shell toolchain khách) | ✅ gate init/pre-main | ✅ (cần `go` trên máy build) | thiếu toolchain → không emit binary |
+| **Rust** | ✅ CFG obfuscation (cargo) | ✅ gate | ✅ (cần `cargo`) | fail-closed `os.Exit(3)` |
+
+## Quickstart
+
+```bash
 npm install
+npm start                 # → http://localhost:5000/panel  (bootstrap admin lần đầu)
+npm test                  # unit + integration (140 tests)
+npm run test:load         # budget gate §2.3 — p95/RSS/anti-stall
+npm run bench             # handshake/crypto bench (node + bun nếu có)
 ```
 
-### 2. Configuration
-
-Tạo file `.env` hoặc set environment variables:
+CLI build local (mặc định — không đụng server):
 
 ```bash
-RAVEN_SERVER_URL=http://localhost:4100
-RAVEN_ADMIN_SECRET=ravenhub-admin-secret-2024
-DATABASE_URL=./dev.db
-PORT=4100
+npm run protect -- --help
+# foxforge protect <file> --lang lua|js|go|rust --key <LICENSE_KEY> --out dist/
 ```
 
-### 3. Run Server
+Server build (tuỳ chọn, queue có bound 429):
 
 ```bash
-node server.cjs
+POST /api/builds { "slug": "myapp", "lang": "js", "source": "..." }
+GET  /api/builds/:id      # pending → running → done (artifact qua JWT ACL)
 ```
 
-Server sẽ chạy tại `http://localhost:4100`
+## Triển khai (0đ)
 
-### 4. Access Dashboard
-
-Mở trình duyệt: `http://localhost:4100/admin/dashboard`
-
-- **Server URL:** `http://localhost:4100`
-- **Admin Secret:** `ravenhub-admin-secret-2024`
-
----
-
-## 🛠️ Usage
-
-### A. Tạo License Key
-
-1. Đăng nhập dashboard
-2. Vào tab "Licenses"
-3. Click "Create New License"
-4. Điền thông tin:
-   - **Tool ID:** Tên tool cần bảo vệ
-   - **Expires:** Thời hạn (ISO date hoặc empty cho vĩnh viễn)
-   - **HWID:** (Optional) Khóa theo máy cụ thể
-   - **Plan:** Loại license (Standard/Premium/Enterprise)
-
-### B. Build Protected Binary
-
-1. Vào tab "🔨 Build Tool"
-2. Paste source code Node.js (.js/.cjs) vào textarea
-3. Nhập **Tool ID**
-4. Chọn **Target OS:** Linux / Windows (.exe) / macOS
-5. Chọn **Obfuscation Level:** Low / Medium / High / Maximum
-6. (Optional) Tick "Bake License Key" nếu muốn embed sẵn key
-7. Click "🔨 Build & Upload to Catbox"
-
-**Quy trình build:**
-```
-[1/5] Validating source code...
-[2/5] Injecting license client...
-[3/5] Obfuscating code (level: maximum)...
-[4/5] Packaging binary with pkg...
-[5/5] Uploading to Catbox.moe...
-✅ Complete! Download: https://catbox.moe/xxx.zip
-```
-
-### C. Chạy Binary
-
-Người dùng cuối tải binary về và chạy:
+**Docker** (khuyến nghị):
 
 ```bash
-# Linux/macOS
-chmod +x mytool-linux && ./mytool-linux
-
-# Windows
-mytool.exe
+docker compose up -d          # build local, volume foxforge-data → /app/data
+# hoặc
+docker build -t foxforge . && docker run -p 5000:5000 -v ff-data:/app/data foxforge
 ```
 
-Nếu không bake sẵn license, TUI sẽ yêu cầu nhập key:
-```
-🌊 RavenHubz License System
-Tool ID: my-awesome-tool
-HWID: a1b2c3d4e5f6...
---------------------------------
-⚠️  No baked license found.
-Enter License Key: [user inputs here]
-```
+**Render free**: [`render.yaml`](render.yaml) — `healthCheckPath: /api/health`,
+secrets **tự sinh + seal** vào `data/secrets.json` (gắn Render Disk `/app/data`
+để persist; thiếu disk = ephemeral → secrets mới mỗi deploy).
 
----
+> ⚠️ SQLite = 1 writer. Một instance mỗi volume.
 
-## 🛡️ Security Features
+## Kiến trúc 1 dòng
 
-### 1. Ed25519 Signature
+- **MODE=central**: web app gốc — panel, key/audit, nhận build, serve validate.
+- **MODE=node**: server riêng của khách (self-host) — **sync theo lô** từ central
+  (HMAC pull ±300s, 429 → dừng ngay) rồi validate local → central **không bao giờ
+  bị hammer**.
+- **Build worker**: engine chạy trong worker thread persistent (warm engines),
+  idle-TTL trả RAM → queue build không bao giờ block API.
 
-Mỗi license key được ký bằng private key của server. Client xác thực bằng public key để chống giả mạo.
+## Bảo mật
 
-### 2. HWID Binding
+- **Đọc [`SECURITY.md`](SECURITY.md)** — threat model T1–T10 + 12 lớp hardening + checklist deploy.
+- Bí mật **không bao giờ** nằm trong git (`data/` + `.env` ignore); secrets seal AES-256-GCM.
+- ⚠️ Private key v1 từng lọt lịch sử git cũ → production: để server sinh identity mới (mặc định khi `data/` trống).
 
-License khóa theo:
-- **Windows:** Mainboard Serial + CPU ID
-- **macOS:** IOPlatformSerialNumber
-- **Linux:** Machine-ID + CPU Serial
+## Repo
 
-Hash SHA256 được sử dụng để ẩn thông tin gốc.
-
-### 3. Obfuscation Levels
-
-| Level | Features |
-|-------|----------|
-| Low | Basic string encoding |
-| Medium | + Control flow flattening |
-| High | + Dead code injection |
-| Maximum | + Self-defending, anti-tamper |
-
-### 4. Anti-Debug Detection
-
-Phát hiện:
-- Debugger flags (`--inspect`, `--debug`)
-- Suspicious environment variables
-- Breakpoints qua timing analysis
-- Process lạ: Cheat Engine, Frida, x64dbg, IDA, Ghidra, Wireshark, v.v.
-
-### 5. Real-time Heartbeat
-
-- Mỗi **30 giây**: Gọi API check trạng thái key
-- Nếu key bị revoke/expired trên server → Hiển thị animation "Bye Bye" và exit
-- Mỗi **10 giây**: Quét anti-debug/anti-hook
-
----
-
-## 📁 Project Structure
-
-```
-RavenHub-License-System/
-├── server.cjs              # Main API server
-├── db.cjs                  # Database layer (SQLite)
-├── crypto-keys.cjs         # Ed25519 key pair generator
-├── admin-cli.cjs           # Command-line admin tool
-├── dashboard.html          # Web dashboard (single file)
-├── client/
-│   └── license-client.cjs  # License validation runtime
-├── build-tool/
-│   └── build-protected.cjs # Source wrapper for build
-├── README.md               # This file
-└── package.json            # Dependencies
-```
-
----
-
-## 🔧 API Endpoints
-
-### Public
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| POST | `/api/validate` | Validate license key |
-| POST | `/api/heartbeat` | Heartbeat check |
-
-### Admin (Requires `x-admin-secret` header)
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/admin/stats` | Get system stats |
-| GET | `/admin/keys` | List all licenses |
-| POST | `/admin/key` | Create new license |
-| PUT | `/admin/key/:keyId` | Update license |
-| DELETE | `/admin/key/:keyId` | Revoke/delete license |
-| POST | `/admin/build` | Build protected binary |
-| GET | `/admin/logs` | Get audit logs |
-
----
-
-## 🌐 Deploy to Render
-
-### 1. Prepare Repository
-
-Đảm bảo branch `Beta` đã push lên GitHub.
-
-### 2. Create Render Blueprint
-
-1. Truy cập https://render.com
-2. Create new **Web Service**
-3. Connect repository GitHub
-4. Chọn branch: `Beta`
-
-### 3. Configure Environment
-
-```
-NODE_ENV=production
-PORT=4100
-RAVEN_ADMIN_SECRET=<your-secret-key>
-DATABASE_URL=https://<your-turso-db-url>
-```
-
-### 4. Build & Start Commands
-
-```bash
-# Build
-npm install
-
-# Start
-node server.cjs
-```
-
-### 5. Prevent Sleep (Free Tier)
-
-Sử dụng service như UptimeRobot hoặc cronjob để ping endpoint `/health` mỗi 5 phút.
-
----
-
-## 🐛 Troubleshooting
-
-### Lỗi: "Branch update was rejected"
-
-```bash
-git fetch origin
-git reset --hard origin/Beta
-git push origin Beta --force
-```
-
-### Lỗi: "fetch is not defined"
-
-Đảm bảo Node.js version >= 18 (có built-in fetch). Hoặc install `node-fetch`:
-
-```bash
-npm install node-fetch
-```
-
-### Lỗi: HWID mismatch khi di chuyển máy
-
-License binding theo HWID nên sẽ không hoạt động trên máy khác. Cần:
-1. Revoke key cũ trên dashboard
-2. Tạo key mới với HWID của máy mới (hoặc để empty cho multi-device)
-
-### Lỗi: Build failed trên Windows
-
-Đảm bảo đã cài đặt:
-- Python 3.x (cho node-gyp)
-- Visual Studio Build Tools
-- `npm install --global windows-build-tools`
-
----
-
-## 📄 License
-
-**RavenHubz License System** © 2024  
-Developed with 🌊 by RavenHubz Team  
-Theme: Tokyo Ocean Developer
-
----
-
-## 📞 Support
-
-- **Dashboard:** `/admin/dashboard`
-- **API Docs:** See above
-- **Issues:** GitHub Issues tab
-
----
-
-*Built for developers who demand security and style.*
+- `server/` — central/node service (Express, SQLite WAL, FF1 routes)
+- `packages/core|engines|sdk-node|sdk-lua|cli` — crypto, 4 engine, SDK, CLI
+- `panel/` — web admin (Catppuccin Mocha)
+- `test/` — unit · integration · **load (budget)** · **bench** · pen
+- `docs/REBUILD-PLAN.md` — kế hoạch v2 (P0–P7, evidence-based)

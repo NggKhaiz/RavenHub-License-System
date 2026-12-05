@@ -1,0 +1,21 @@
+.git
+.gitignore
+node_modules
+npm-debug.log*
+
+# state & secrets — never bake into images
+data/
+*.db
+*.db-shm
+*.db-wal
+.env
+.env.*
+
+# not part of the runtime surface
+test/
+docs/
+docs-site/
+legacy/
+infra/
+*.md
+!README.md
