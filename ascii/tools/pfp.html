@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>PFP — REIGN ASCII studio</title>
+<link rel="stylesheet" href="../css/theme.css" />
+</head>
+<body data-tool="pfp">
+
+<header class="site-head">
+  <a class="brand" href="../">
+    <span class="brand-mark">  .-.
+( o o)
+ ~V~  </span>
+    <span class="brand-name">RE<em>I</em>GN</span>
+  </a>
+  <nav class="nav" aria-label="Primary">
+    <a href="./">All tools</a>
+    <a class="btn btn-sm btn-primary" href="../">← Studio</a>
+  </nav>
+</header>
+
+<div class="tools-layout">
+  <aside class="panel">
+    <h1>Avatar maker</h1>
+    <p class="sub">circular ascii pfp · drag the preview to recenter.</p>
+
+    <div class="drop" id="drop" tabindex="0">drop a portrait · or click</div>
+    <input type="file" id="file" accept="image/*" hidden />
+
+    <div class="field" style="margin-top:16px">
+      <label for="charset">Charset</label>
+      <select id="charset"></select>
+    </div>
+    <div class="field">
+      <label for="theme">Theme</label>
+      <select id="theme"></select>
+    </div>
+    <div class="field">
+      <label for="dither">Dither</label>
+      <select id="dither"></select>
+    </div>
+    <div class="field">
+      <label for="scale">Zoom <span class="val" id="scale-val"></span></label>
+      <input type="range" id="scale" min="0.6" max="2.4" step="0.05" value="1" />
+    </div>
+    <div class="field">
+      <label for="pfp-grid">Detail <span class="val" id="pfp-grid-val"></span></label>
+      <input type="range" id="pfp-grid" min="32" max="96" step="8" value="64" />
+    </div>
+    <div class="field">
+      <label for="ring">Ring <span class="val" id="ring-val"></span></label>
+      <input type="range" id="ring" min="0" max="24" step="1" value="8" />
+    </div>
+    <div class="field">
+      <label class="check"><input type="checkbox" id="invert" /> invert</label>
+    </div>
+
+    <div class="field" style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn btn-sm" id="copy-txt">copy txt</button>
+      <button class="btn btn-sm" id="dl-txt">.txt</button>
+      <button class="btn btn-sm btn-primary" id="dl-png">png</button>
+    </div>
+    <p class="hint" id="flash" style="opacity:0;transition:opacity .3s">&nbsp;</p>
+  </aside>
+
+  <main class="stage">
+    <div class="stage-toolbar">
+      <span class="hint">drag preview to pan · scroll slider to zoom</span>
+      <span class="spacer"></span>
+      <span class="hint" id="meta"></span>
+    </div>
+    <div class="preview-box" id="stage-box" style="cursor:grab;min-height:420px"><div id="preview"></div></div>
+    <p class="hint">PNG export is a perfect circle, avatar-ready.</p>
+  </main>
+</div>
+
+<script type="module" src="tools.js"></script>
+</body>
+</html>

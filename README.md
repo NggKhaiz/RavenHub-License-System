@@ -5,6 +5,17 @@
 >
 > Nguyên tắc: **Bảo mật tối đa → Không bao giờ quá tải → 0đ hạ tầng → Tiện lợi**
 
+## 🖥 ASCII design studio (mới)
+
+Bộ **web ASCII design** tự chứa trong [`ascii/`](ascii/) — hero **WebGPU**
+(glyph poster / halftone dither / plasma / matrix), fallback Canvas2D,
+3 tool client-side (image→ASCII, PFP, banner) + chú thích **toolbox các project
+ASCII best-of** để tái sử dụng. Preview + quick start: [`ascii/README.md`](ascii/README.md).
+
+```bash
+python3 -m http.server 8080 --directory ascii
+```
+
 ## Đây là gì?
 
 Dịch vụ **một người vận hành** (self-host, free forever): developer trả tiền để:

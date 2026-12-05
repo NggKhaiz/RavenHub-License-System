@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Banner — REIGN ASCII studio</title>
+<link rel="stylesheet" href="../css/theme.css" />
+</head>
+<body data-tool="banner">
+
+<header class="site-head">
+  <a class="brand" href="../">
+    <span class="brand-mark">  .-.
+( o o)
+ ~V~  </span>
+    <span class="brand-name">RE<em>I</em>GN</span>
+  </a>
+  <nav class="nav" aria-label="Primary">
+    <a href="./">All tools</a>
+    <a class="btn btn-sm btn-primary" href="../">← Studio</a>
+  </nav>
+</header>
+
+<div class="tools-layout">
+  <aside class="panel">
+    <h1>Type poster</h1>
+    <p class="sub">any phrase → giant glyph art.</p>
+
+    <div class="field">
+      <label for="banner-text">Text</label>
+      <textarea id="banner-text" maxlength="60">REIGN</textarea>
+    </div>
+    <div class="field">
+      <label for="charset">Charset</label>
+      <select id="charset"></select>
+    </div>
+    <div class="field">
+      <label for="theme">Theme</label>
+      <select id="theme"></select>
+    </div>
+    <div class="field">
+      <label for="dither">Dither</label>
+      <select id="dither"></select>
+    </div>
+    <div class="field">
+      <label for="cols">Columns <span class="val" id="cols-val">120</span></label>
+      <input type="range" id="cols" min="60" max="200" step="4" value="120" />
+    </div>
+    <div class="field">
+      <label for="cell">PNG cell size <span class="val" id="cell-val">12</span></label>
+      <input type="range" id="cell" min="6" max="22" step="1" value="12" />
+    </div>
+    <div class="field">
+      <label class="check"><input type="checkbox" id="invert" /> invert</label>
+    </div>
+
+    <div class="field" style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn btn-sm" id="copy-txt">copy txt</button>
+      <button class="btn btn-sm" id="dl-txt">.txt</button>
+      <button class="btn btn-sm btn-primary" id="dl-png">.png</button>
+    </div>
+    <p class="hint" id="flash" style="opacity:0;transition:opacity .3s">&nbsp;</p>
+  </aside>
+
+  <main class="stage">
+    <div class="stage-toolbar">
+      <button class="chip" id="view-render" aria-pressed="true">Render</button>
+      <button class="chip" id="view-text" aria-pressed="false">Text</button>
+      <span class="spacer"></span>
+      <span class="hint" id="meta"></span>
+    </div>
+    <div class="preview-box" id="stage-box"><div id="preview"></div></div>
+    <p class="hint">Tip: one or two words read best — the ramp does the rest.</p>
+  </main>
+</div>
+
+<script type="module" src="tools.js"></script>
+</body>
+</html>
