@@ -6,11 +6,12 @@ FROM golang:alpine AS build
 RUN apk add --no-cache gcc musl-dev
 WORKDIR /src
 COPY server-go/go.mod server-go/go.sum ./
-# tidy resolves the modules CI normally adds (x/crypto for scrypt) —
-# the committed go.sum predates them (CI-first sandbox cannot fetch).
-RUN go mod tidy
 COPY server-go/ ./
-RUN CGO_ENABLED=1 go build -trimpath -ldflags="-s -w" -o /out/foxforge ./cmd/foxforge
+# tidy AFTER the full source copy — it must see authn/ imports (x/crypto
+# for scrypt) and the tidied go.mod/go.sum must NOT be stomped by a later
+# COPY of the pre-tidy files (CI-first sandbox cannot fetch to commit them).
+RUN go mod tidy \
+  && CGO_ENABLED=1 go build -trimpath -ldflags="-s -w" -o /out/foxforge ./cmd/foxforge
 
 FROM alpine:3.22
 RUN apk add --no-cache ca-certificates tini \
