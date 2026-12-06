@@ -10,7 +10,7 @@ on:
   pull_request:
     branches: [main]
   schedule:
-    - cron: '453 * * 1' # Mondays03:45 UTC
+    - cron: '45 3 * * 1' # Mondays03:45 UTC
   workflow_dispatch:
 
 permissions:
