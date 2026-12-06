@@ -26,7 +26,7 @@
     "bytenode": "^2.1.0",
     "esbuild": "^0.28.2",
     "fengari": "^0.1.5",
-    "javascript-obfuscator": "^4.1.1"
+    "javascript-obfuscator": "^5.11.0"
   },
   "repository": {
     "type": "git",
