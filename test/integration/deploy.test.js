@@ -83,7 +83,7 @@ describe('Render deploy contract', () => {
   test('node runtime pinned and consistent with engines', () => {
     const nvmrc = fs.readFileSync(path.join(root, '.nvmrc'), 'utf8').trim();
     assert.match(nvmrc, /^2[0-9]/, `.nvmrc pins a Node 2x (got ${nvmrc})`);
-    assert.ok(pkg.engines.node.includes('>=20'), 'engines floor matches');
+    assert.ok(pkg.engines.node.includes('>=22'), 'engines floor matches');
   });
 
   test('lockfile in sync with package.json dependencies', () => {

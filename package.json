@@ -5,8 +5,14 @@
   "type": "module",
   "private": true,
   "main": "server/src/index.js",
-  "engines": {
-    "node": ">=20.0.0"
+    "overrides": {
+    "javascript-obfuscator": {
+      "minimatch": "^11.0.10"
+    },
+    "zod": "^4.6.6"
+  },
+"engines": {
+    "node": ">=22.0.0"
   },
   "scripts": {
     "start": "node server/src/index.js",
@@ -21,7 +27,7 @@
     "docs:build": "npm --prefix docs-site run build"
   },
   "dependencies": {
-    "better-sqlite3": "9.6.0",
+    "better-sqlite3": "13.2.0",
     "express": "^5.3.0",
     "bytenode": "^2.1.0",
     "esbuild": "^0.28.2",
