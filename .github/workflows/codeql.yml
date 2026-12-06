@@ -1,0 +1,31 @@
+# CodeQL — free for public repos. JS is the deployed runtime (server/,
+# packages/, panel/, sdk-*) and the primary attack surface; Go is covered
+# by vet +59 tests instead (build-mode fragility not worth a red check).
+# Findings land in the Security tab — they do NOT fail the workflow.
+name: CodeQL
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '453 * * 1' # Mondays03:45 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+  actions: read
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: github/codeql-action/init@v3
+        with:
+          languages: javascript
+      - uses: github/codeql-action/analyze@v3
+        with:
+          category: '/language:javascript'
