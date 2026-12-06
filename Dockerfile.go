@@ -13,7 +13,7 @@ COPY server-go/ ./
 RUN go mod tidy \
   && CGO_ENABLED=1 go build -trimpath -ldflags="-s -w" -o /out/foxforge ./cmd/foxforge
 
-FROM alpine:3.22
+FROM alpine:3.24
 RUN apk add --no-cache ca-certificates tini \
   && adduser -D -H -u 10001 foxforge
 WORKDIR /app
