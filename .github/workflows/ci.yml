@@ -82,7 +82,7 @@ jobs:
         run: node scripts/bench-gate.mjs bench1.json bench2.json bench3.json
       - name: Upload bench runs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: bench-runs
           path: bench*.json
@@ -120,7 +120,7 @@ jobs:
         run: node scripts/lh-budget.mjs lighthouse1.json lighthouse2.json
       - name: Upload report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: lighthouse-report
           path: lighthouse*.json
