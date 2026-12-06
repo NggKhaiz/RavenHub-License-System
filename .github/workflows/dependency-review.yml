@@ -1,0 +1,32 @@
+# Dependency review — fails any PR that INTRODUCES a known-vulnerable
+# package version (free for public repos). Pairs with dependabot.yml:
+# dependabot proposes updates, this blocks regressions at PR time.
+name: Dependency review
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # The action hard-fails while Dependency graph is off (repo setting the
+      # gh token cannot flip — user toggle). Skip with a notice instead of a
+      # red check; the action activates itself once the setting is enabled.
+      - name: Check dependency graph is enabled
+        id: dg
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          status=$(gh api "repos/${{ github.repository }}" --jq '.security_and_analysis.dependency_graph.status // "disabled"' 2>/dev/null || echo disabled)
+          echo "dependency_graph=$status"
+          if [ "$status" != "enabled" ]; then
+            echo "::notice title=DependencyReview::dependency graph disabled — skipping (enable in Settings → Code security to activate)"
+            echo "skip=1" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/dependency-review-action@v4
+        if: steps.dg.outputs.skip != '1'
