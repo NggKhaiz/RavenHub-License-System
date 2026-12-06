@@ -17,6 +17,10 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
+      # runtime floor moved to Node ≥22 (better-sqlite3@13) — pin the major
+      # explicitly so Render never defaults below it
+      - key: NODE_VERSION
+        value: "26"
       - key: HOST
         value: 0.0.0.0
       # secrets (jwtSecret/sessionPepper/identity) AUTO-GENERATE + seal into

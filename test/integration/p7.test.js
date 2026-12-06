@@ -59,7 +59,7 @@ describe('P7 · load budgets (plan §2.3)', () => {
 describe('P7 · deploy artifacts', () => {
   test('Dockerfile: multi-stage, HEALTHCHECK, non-root', () => {
     const d = read('Dockerfile');
-    assert.match(d, /FROM node:20-alpine AS runtime/);
+    assert.match(d, /FROM node:26-alpine AS runtime/);
     assert.match(d, /HEALTHCHECK/);
     assert.match(d, /USER node/);
     assert.match(d, /api\/health/);
