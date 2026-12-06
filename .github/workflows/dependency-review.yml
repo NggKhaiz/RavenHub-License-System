@@ -28,5 +28,5 @@ jobs:
             echo "::notice title=DependencyReview::dependency graph disabled — skipping (enable in Settings → Code security to activate)"
             echo "skip=1" >> "$GITHUB_OUTPUT"
           fi
-      - uses: actions/dependency-review-action@v4
+      - uses: actions/dependency-review-action@v5
         if: steps.dg.outputs.skip != '1'
