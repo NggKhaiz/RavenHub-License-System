@@ -1,6 +1,7 @@
 # FOXFORGE — Coverage map (endpoint × test)
 
 > Phase 3 exit artifact · 2026-12-02 · **mọi endpoint ≥1 test** · gap đóng: `logout`, `POST /api/sync`, build running-job recovery, crash/corruption/fault-injection.
+> Duy trì: backup/builds/sync rows thêm giai đoạn Phase6 · **Go parity** (Phase7) · BUG-034/035 regressions (suite248).
 > Đọc: một endpoint có thể được nhiều file cover (đa tầng: unit/contract/e2e/load).
 
 ## API endpoints
@@ -60,3 +61,22 @@
 - **`POST /api/sync`**: route = wrapper mỏng `requireJWT + fedSync.syncOnce()` — coverage chính ở service level (p6 "sync pulls all batches" + phase1d cursor bug); phase3 thêm JWT-gate + failure-shape qua HTTP.
 - **`GET /apps/:slug/bundle-config`**: contract test p3 (salts/pubkey trong response, không leak private).
 - **Panel UI**: không có browser-E2E (không Playwright trong stack) — gate gián tiếp = copy-lint + detect + API contract tests.
+
+## Go parity — `server-go/` (Phase7 exit · 2026-12-05 · 59 tests)
+
+Node = spec (248 tests), Go = implementation cùng contract — mọi endpoint×method
+đều có ≥1 Go test (audit slice7, chi tiết `docs/ROADMAP.md` Phase7):
+
+| Endpoint group | Go tests |
+|---|---|
+| auth (bootstrap/login/refresh/logout/password/totp/me + rate + cookie shape) | auth_test · TestAuthRateLimit · TestRefreshTokenShape · TestTOTPEnrollmentFlow · TestPasswordRotation |
+| admin (apps list/create · bundle-config · keys list/generate/status/reset-hwid · stats · audit + verify) | admin_test (TestAppsKeysValidateFlow) · crm_test (stats/audit) |
+| validate (v4 · legacy · public-key · handshake init/verify + ECDH/AEAD vectors) | server_test · handshake_test (TestHandshakeFlow + vector tests) |
+| CRM (customers CRUD · deals PATCH · keys→customer · CEO) | crm_test (TestCRMStatsAuditFlow) |
+| federation (nodes CRUD · pull HMAC) + `POST /sync` (node mode) | handshake_test (TestFederationFlow) · sync_test (TestNodeSyncFlow) |
+| backup/restore (roundtrip · tamper · mixed-instance · shape · secrets) | backup_test (4 tests) |
+| builds (lua e2e · failure path · validation matrix · QUEUE_FULL) | builds_test (4 tests, slice6c) |
+| cross-cutting (health · static/site/panel/docs · 404/405 · origin · rate · body limits · method parity · config/secrets/audit/ratelimit/ffkey/ffecdsa units) | server_test · config/db/audit/authn/ffkey/ratelimit package tests |
+
+Cửa sổ mỏng đã chấp nhận (Node side, có lý do): `Panel UI` không browser-E2E
+(copy-lint + contract tests thay) — Go side tương đương (không UI trong server-go).

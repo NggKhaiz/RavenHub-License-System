@@ -165,11 +165,12 @@ jobs:
       - name: Boot + health contract (Go)
         run: |
           docker run -d --name ffgo -p 5002:5000 foxforge:go
+          ok=""
           for i in $(seq 1 45); do
             if curl -sf http://127.0.0.1:5002/api/health | grep -q '"status":"online"'; then
               echo "go healthy after ${i}s"
-              docker stop ffgo
-              exit 0
+              ok=1
+              break
             fi
             if [ "$(docker inspect -f '{{.State.Running}}' ffgo 2>/dev/null)" != "true" ]; then
               echo "::error title=DockerGo::container exited before health"
@@ -178,9 +179,35 @@ jobs:
             fi
             sleep 1
           done
-          echo "::error title=DockerGo::/api/health never returned online"
-          docker logs ffgo
-          exit 1
+          if [ -z "$ok" ]; then
+            echo "::error title=DockerGo::/api/health never returned online"
+            docker logs ffgo
+            exit 1
+          fi
+          # static surface from RAVEN_ROOT — landing + panel must serve in-container
+          if ! curl -sf http://127.0.0.1:5002/ | grep -qi 'doctype html'; then
+            echo "::error title=DockerGo::GET / (landing) not served from site/"
+            exit 1
+          fi
+          code=$(curl -sf -o /dev/null -w '%{http_code}' http://127.0.0.1:5002/panel/ || true)
+          if [ "$code" != "200" ]; then
+            echo "::error title=DockerGo::GET /panel/ returned ${code} want 200"
+            exit 1
+          fi
+          # RSS budget — Phase7 headline: Go ~15MB vs Node ~117MB on 512MB free
+          mem=$(docker stats --no-stream --format '{{.MemUsage}}' ffgo || true)
+          if [ -z "$mem" ]; then
+            echo "::error title=DockerGo::docker stats returned empty"
+            exit 1
+          fi
+          echo "go container memory: $mem"
+          echo "$mem" | awk '{
+            v=$1; u=substr(v, length(v)-2); n=substr(v,1,length(v)-3)+0
+            if (u=="GiB") n*=1024; else if (u=="KiB") n/=1024
+            if (n>80) { printf "::error title=DockerGo-RSS::Go image RSS %.1fMiB exceeds the 80MiB budget\n", n; exit 1 }
+            printf "go RSS %.1fMiB within 80MiB budget\n", n
+          }'
+          docker stop ffgo
 
   # Phase 7 — Go rewrite of the license server (server-go/).
   # CI-first discipline: the sandbox has no Go toolchain (release assets
