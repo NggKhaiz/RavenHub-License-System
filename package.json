@@ -21,7 +21,7 @@
     "docs:build": "npm --prefix docs-site run build"
   },
   "dependencies": {
-    "better-sqlite3": "9.6.0",
+    "better-sqlite3": "13.2.0",
     "express": "^5.3.0",
     "bytenode": "^2.1.0",
     "esbuild": "^0.28.2",
