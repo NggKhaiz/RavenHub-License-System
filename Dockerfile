@@ -2,7 +2,7 @@
 # https://github.com/NggKhaiz/RavenHub-License-System
 # Plan §2.4: Node ≥20 = compatibility floor (npm start node LUÔN hoạt động);
 # multi-stage keeps the runtime image free of compilers/caches. Non-root + tini.
-FROM node:20-alpine AS deps
+FROM node:25-alpine AS deps
 
 # better-sqlite3 native build toolchain
 RUN apk add --no-cache python3 make g++
@@ -11,7 +11,7 @@ COPY package.json package-lock.json* ./
 RUN npm ci --omit=dev --no-audit --no-fund \
   || npm install --omit=dev --no-audit --no-fund
 
-FROM node:20-alpine AS runtime
+FROM node:25-alpine AS runtime
 RUN apk add --no-cache tini
 WORKDIR /app
 
