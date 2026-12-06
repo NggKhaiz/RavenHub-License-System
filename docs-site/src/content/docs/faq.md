@@ -48,6 +48,11 @@ Yes: it is plain Node (SQLite file, no external services). `npm install
 && npm start` anywhere Node20+/22 runs. Docker image and `render.yaml`
 are provided.
 
+A single-binary **Go port** (`server-go/`, `Dockerfile.go`) implements the
+same API with ~15MB resident memory instead of ~117MB — same env vars,
+same `/api/health`, same backup bundles, so you can switch runtimes in
+place. It is optional: Node remains the reference implementation.
+
 ## Does the admin panel support multiple admins / roles?
 
 One bootstrap admin (single-operator model). Federation **nodes** are
