@@ -254,6 +254,31 @@ describe('P6 build queue', () => {
     assert.ok(!text.includes('server-build-ok'), 'plaintext source must be transformed away');
   });
 
+  test('BUG-035: directory artifact (js/go/rust dist) downloads as <id>.zip', async () => {
+    // engines return `out` = a FOLDER for js/go/rust — res.download() hit
+    // EISDIR → 500 while hasArtifact:true. Forge a done row whose artifact
+    // is a directory; the route must zip it in memory (Go parity).
+    const id = crypto.randomBytes(6).toString('hex');
+    const dir = path.join(process.env.DATA_DIR, 'builds', id);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'loader.js'), 'console.log(1)');
+    fs.writeFileSync(path.join(dir, 'bundle.jsc'), Buffer.from([0x00, 0x01, 0x02]));
+    central.db.prepare(
+      `INSERT INTO builds (id, slug, lang, status, error, artifact, src_path, created_at)
+       VALUES (?,?,?,?,?,?,?,?)`,
+    ).run(id, 'demo', 'js', 'done', '', dir, '', Date.now());
+
+    const art = await fetch(`${base}/api/builds/${id}/artifact`, { headers: auth() });
+    assert.equal(art.status, 200, `directory artifact must not 500, got ${art.status}`);
+    assert.match(art.headers.get('content-type') || '', /zip/);
+    assert.equal(art.headers.get('content-disposition'), `attachment; filename="${id}.zip"`);
+    const buf = Buffer.from(await art.arrayBuffer());
+    assert.equal(buf[0], 0x50, 'PK magic low');
+    assert.equal(buf[1], 0x4b, 'PK magic high');
+    assert.ok(buf.includes(Buffer.from('loader.js')), 'zip lists loader.js');
+    assert.ok(buf.includes(Buffer.from('bundle.jsc')), 'zip lists bundle.jsc');
+  });
+
   test('capacity → 429 QUEUE_FULL (never unbounded)', async () => {
     // deterministic fill: pause worker (also a real ops feature: drain/maintenance)
     central.builds.setPaused(true);

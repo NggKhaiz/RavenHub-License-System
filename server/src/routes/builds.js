@@ -9,6 +9,7 @@ import path from 'node:path';
 import express from 'express';
 import { requireJWT } from '../middleware/index.js';
 import { ipOf } from '../services/ratelimit.js';
+import { zipDir } from '../services/zip.js';
 
 export function buildRoutes({ config, builds, rateAdmin }) {
   const r = express.Router();
@@ -45,6 +46,17 @@ export function buildRoutes({ config, builds, rateAdmin }) {
     try {
       const full = builds.artifactPath(req.params.id);
       if (!full || !fs.existsSync(full)) { res.status(404).json({ error: 'NOT_FOUND' }); return; }
+      if (fs.statSync(full).isDirectory()) {
+        // BUG-035: js/go/rust engines return `out` = a dist FOLDER —
+        // res.download() hit EISDIR →500 while hasArtifact:true. Zip in
+        // memory as <id>.zip (Go archive/zip parity).
+        const zip = zipDir(full);
+        res.setHeader('Content-Type', 'application/zip');
+        res.setHeader('Content-Disposition', `attachment; filename="${req.params.id}.zip"`);
+        res.setHeader('Content-Length', String(zip.length));
+        res.end(zip);
+        return;
+      }
       res.download(full, path.basename(full), (err) => {
         if (err && !res.headersSent) next(err);
       });

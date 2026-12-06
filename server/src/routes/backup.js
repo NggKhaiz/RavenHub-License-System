@@ -31,6 +31,16 @@ import { RavenError } from '../../../packages/core/src/errors.js';
 
 const MAX_DB_RAW = 200 * 1024 * 1024; // sanity bound (free tier is far below)
 const SAFE_REL = /^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/;
+// BUG-034: the regex ALONE accepted ".." segments ([A-Za-z0-9._-]+ matches
+// "..") → builds/../../../evil escaped dataDir when staging restore files.
+// Segment check = exact parity with Go safeRel() (server-go backup.go).
+function safeRel(name) {
+  if (!SAFE_REL.test(name)) return false;
+  for (const seg of name.split('/')) {
+    if (seg === '' || seg === '.' || seg === '..') return false;
+  }
+  return true;
+}
 
 const gzipB64 = (buf) => zlib.gzipSync(buf).toString('base64');
 const ungz = (b64) => zlib.gunzipSync(Buffer.from(b64, 'base64'));
@@ -136,7 +146,7 @@ export function backupRoutes({ config, db, audit, rateAdmin }) {
       const decoded = {};
       for (const [name, meta] of Object.entries(bundle.files)) {
         const isCore = name === 'db' || name === 'secrets' || name === 'master';
-        const isBuild = name.startsWith('builds/') && SAFE_REL.test(name.slice(7));
+        const isBuild = name.startsWith('builds/') && safeRel(name.slice(7));
         if (!isCore && !isBuild) throw new RavenError('INVALID_FORMAT', `illegal file name: ${name}`);
         if (!meta || typeof meta.b64 !== 'string' || typeof meta.sha256 !== 'string') {
           throw new RavenError('INVALID_FORMAT', `meta for ${name}`);
