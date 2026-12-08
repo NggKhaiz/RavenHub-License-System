@@ -31,6 +31,7 @@ export function platformMetrics(db, config) {
  */
 export function logOp(evt, durMs, extra = {}) {
   try {
-    process.stdout.write(JSON.stringify({ ts: Date.now(), evt, dur_ms: Math.round(durMs), ...extra }) + '\n');
+    // stderr: stdout belongs to command output / bench --json payloads
+    process.stderr.write(JSON.stringify({ ts: Date.now(), evt, dur_ms: Math.round(durMs), ...extra }) + '\n');
   } catch { /* logging must never break a request */ }
 }

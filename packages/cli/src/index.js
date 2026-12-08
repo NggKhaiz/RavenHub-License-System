@@ -535,11 +535,12 @@ async function cmdDoctor(args = []) {
     `ansi ${noColor ? 'NO_COLOR set (palette off)' : tty ? 'tty color on' : 'piped (color off at runtime)'}`,
   );
   // proxy env (amber = user should know)
+  // Presence only — env values may embed credentials (CodeQL: never log them).
   const proxy = process.env.HTTPS_PROXY || process.env.HTTP_PROXY || process.env.https_proxy || process.env.http_proxy;
-  proxy ? info(`proxy ${dim(proxy)}`) : info('proxy none');
+  proxy ? info('proxy configured (value hidden)') : info('proxy none');
   // TLS trust overrides
   const ca = process.env.NODE_EXTRA_CA_CERTS || process.env.SSL_CERT_FILE;
-  ca ? info(`custom CA ${dim(ca)}`) : info('tls store default');
+  ca ? info('custom CA configured (path hidden)') : info('tls store default');
   // disk space on home (fs.statfs available on Node ≥18.15)
   try {
     if (typeof fs.statfsSync === 'function') {
