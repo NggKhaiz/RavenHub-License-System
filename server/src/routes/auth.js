@@ -8,7 +8,7 @@ import {
   newRefreshToken, sha256hex,
   totpSecret, totpVerify, totpOtpauth,
 } from '../services/auth.js';
-import { readCookie, makeRefreshCookie, REFRESH_COOKIE, requireJWT } from '../middleware/index.js';
+import { readCookie, makeRefreshCookie, REFRESH_COOKIE, requireJWT, deriveSignSecret } from '../middleware/index.js';
 import { RavenError } from '../../../packages/core/src/errors.js';
 
 export function authRoutes({ config, db, audit, rateAuth }) {
@@ -103,7 +103,7 @@ export function authRoutes({ config, db, audit, rateAuth }) {
       audit.record(admin.username, 'auth.login', admin.username);
       return t;
     });
-    res.json({ token, username: admin.username, totpEnabled: !!admin.totp_enabled });
+    res.json({ token, username: admin.username, totpEnabled: !!admin.totp_enabled, signSecret: deriveSignSecret(config.jwtSecret, token) });
   });
 
   // ── refresh (rotating) ─────────────────────────────────────────
@@ -133,7 +133,8 @@ export function authRoutes({ config, db, audit, rateAuth }) {
     });
     const secure = config.env === 'production';
     res.setHeader('Set-Cookie', makeRefreshCookie(nt.raw, config.limits.refreshTtlSec, secure));
-    res.json({ token: signJWT({ sub: admin.username, typ: 'access' }, config.jwtSecret, config.limits.jwtTtlSec) });
+    const nt2 = signJWT({ sub: admin.username, typ: 'access' }, config.jwtSecret, config.limits.jwtTtlSec);
+    res.json({ token: nt2, signSecret: deriveSignSecret(config.jwtSecret, nt2) });
   });
 
   r.post('/logout', (req, res) => {
