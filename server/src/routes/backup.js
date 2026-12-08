@@ -28,6 +28,7 @@ import { readSecrets } from '../config.js';
 import { openDb, migrate } from '../db/index.js';
 import { createAuditService } from '../services/audit.js';
 import { RavenError } from '../../../packages/core/src/errors.js';
+import { buildBackupBundle } from '../services/backup-bundle.js';
 
 const MAX_DB_RAW = 200 * 1024 * 1024; // sanity bound (free tier is far below)
 const SAFE_REL = /^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/;
@@ -92,40 +93,11 @@ export function backupRoutes({ config, db, audit, rateAdmin }) {
 
   // ── GET /api/backup ────────────────────────────────────────────
   r.get('/backup', (req, res, next) => {
-    const tmp = path.join(config.dataDir, '.backup-tmp');
     try {
       // recorded BEFORE the snapshot so the trail of this backup is inside it
       audit.record('admin', 'backup.create', String(req.user?.sub || ''), {});
-      fs.rmSync(tmp, { recursive: true, force: true });
-      fs.mkdirSync(tmp, { recursive: true, mode: 0o700 });
-      const snap = path.join(tmp, 'snap.db');
-      db.prepare('VACUUM INTO ?').run(snap); // consistent copy, no writer stall
-
-      const files = {};
-      const add = (name, buf) => {
-        if (buf.length > MAX_DB_RAW) throw new RavenError('INVALID_ARGUMENT', 'component too large');
-        files[name] = { b64: gzipB64(buf), sha256: sha256hex(buf), size: buf.length };
-      };
-
-      add('db', fs.readFileSync(snap));
-      const sec = dataFile('secrets.json');
-      const mas = dataFile('.ffmaster');
-      if (fs.existsSync(sec) !== fs.existsSync(mas)) {
-        throw new RavenError('INVALID_FORMAT', 'secrets/master pair incomplete');
-      }
-      if (fs.existsSync(sec)) {
-        add('secrets', fs.readFileSync(sec));
-        add('master', fs.readFileSync(mas));
-      }
-      for (const rel of walkFiles(path.join(config.dataDir, 'builds'))) {
-        add(`builds/${rel}`, fs.readFileSync(path.join(config.dataDir, 'builds', rel)));
-      }
-
-      res.json({ v: 1, app: 'foxforge', created_at: Date.now(), files });
+      res.json(buildBackupBundle({ config, db }));
     } catch (e) { next(e); }
-    finally {
-      fs.rmSync(tmp, { recursive: true, force: true });
-    }
   });
 
   // ── POST /api/restore ──────────────────────────────────────────
