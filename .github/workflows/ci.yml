@@ -274,6 +274,14 @@ jobs:
         with:
           go-version: stable
           cache: false
+      - name: go mod tidy (sandbox cannot fetch modules — CI resolves)
+        shell: bash
+        working-directory: server-go
+        run: |
+          go mod tidy > /tmp/tidy.log 2>&1 || {
+            head -40 /tmp/tidy.log | while IFS= read -r l; do echo "::error title=go mod tidy::$l"; done
+            exit 1
+          }
       - name: build native target
         shell: bash
         working-directory: server-go
@@ -311,7 +319,7 @@ jobs:
   # P8.6 / A — Swift SDK: canonical parity + offline ECDSA verify + tamper
   # gates. Fixture is produced by packages/core (cross-language contract).
   ios:
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
       - name: swift test (RavenHubCore)
