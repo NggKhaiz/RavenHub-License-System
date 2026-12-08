@@ -4,6 +4,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"sort"
+	"strconv"
+	"strings"
 
 	"github.com/NggKhaiz/RavenHub-License-System/server-go/internal/ffecdsa"
 )
@@ -23,10 +25,10 @@ type CRLEntry struct {
 // CRLRevision — signed revocation snapshot. Seq is MONOTONIC: clients
 // reject any revision with seq < the highest they have seen (anti-rollback).
 type CRLRevision struct {
-	Seq     int64       `json:"seq"`
+	Seq      int64      `json:"seq"`
 	IssuedAt int64      `json:"iat"`
-	Entries []CRLEntry  `json:"entries"`
-	Sig     string      `json:"sig"`
+	Entries  []CRLEntry `json:"entries"`
+	Sig      string     `json:"sig"`
 }
 
 // KeyHashOf — deterministic revocation lookup hash for a full license key.
@@ -45,7 +47,7 @@ func SignCRL(privPEM string, seq, iat int64, entries []CRLEntry) (CRLRevision, e
 	payload := map[string]any{
 		"seq":     seq,
 		"iat":     iat,
-		"entries": sorted,
+		"entries": entriesDigest(sorted),
 	}
 	sig, err := ffecdsa.Sign(privPEM, PurposeCRL, payload)
 	if err != nil {
@@ -53,6 +55,17 @@ func SignCRL(privPEM string, seq, iat int64, entries []CRLEntry) (CRLRevision, e
 	}
 	rev.Sig = sig
 	return rev, nil
+}
+
+// entriesDigest — deterministic string form of entries for the canonical
+// JSON signer (ffecdsa.Canonical handles scalars only, not slices).
+// Format: "kh:reason:at,kh:reason:at,…" (already sorted by KeyHash).
+func entriesDigest(entries []CRLEntry) string {
+	parts := make([]string, len(entries))
+	for i, e := range entries {
+		parts[i] = e.KeyHash + ":" + e.Reason + ":" + strconv.FormatInt(e.At, 10)
+	}
+	return strings.Join(parts, ",")
 }
 
 // VerifyCRL — signature valid + entries sorted (canonical form). A client
@@ -71,7 +84,7 @@ func VerifyCRL(pubPEM string, rev CRLRevision) bool {
 	payload := map[string]any{
 		"seq":     rev.Seq,
 		"iat":     rev.IssuedAt,
-		"entries": rev.Entries,
+		"entries": entriesDigest(rev.Entries),
 	}
 	return ffecdsa.Verify(pubPEM, PurposeCRL, payload, rev.Sig)
 }
