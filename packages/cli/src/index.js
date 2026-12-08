@@ -520,11 +520,46 @@ async function cmdInit() {
   ok(`${CONFIG} created`);
 }
 
-async function cmdDoctor() {
+async function cmdDoctor(args = []) {
+  const fix = args.includes('--fix');
   out(`\n  ${peach(bold('FOXFORGE DOCTOR'))} ${dim(VERSION)}\n`);
+  // platform (P8.8 / I3)
+  info(`${dim('os')} ${process.platform}/${process.arch} · node ${process.version} · ${dim(process.os?.type?.() || '')}`);
   // node
   const major = Number(process.versions.node.split('.')[0]);
   (major >= 20 ? ok : bad)(`node ${process.versions.node} ${major >= 20 ? '(≥20 ✓)' : '(need ≥20)'}`);
+  // ANSI / color capability
+  const noColor = !!process.env.NO_COLOR;
+  const tty = !!process.stdout.isTTY;
+  (noColor || process.env.TERM === 'dumb' ? info : ok)(
+    `ansi ${noColor ? 'NO_COLOR set (palette off)' : tty ? 'tty color on' : 'piped (color off at runtime)'}`,
+  );
+  // proxy env (amber = user should know)
+  // Presence only — env values may embed credentials (CodeQL: never log them).
+  const proxy = process.env.HTTPS_PROXY || process.env.HTTP_PROXY || process.env.https_proxy || process.env.http_proxy;
+  proxy ? info('proxy configured (value hidden)') : info('proxy none');
+  // TLS trust overrides
+  const ca = process.env.NODE_EXTRA_CA_CERTS || process.env.SSL_CERT_FILE;
+  ca ? info('custom CA configured (path hidden)') : info('tls store default');
+  // disk space on home (fs.statfs available on Node ≥18.15)
+  try {
+    if (typeof fs.statfsSync === 'function') {
+      const s = fs.statfsSync(HOME);
+      const freeGb = (s.bavail * s.bsize) / 1024 ** 3;
+      (freeGb >= 1 ? ok : bad)(`disk ${freeGb.toFixed(1)} GiB free${freeGb < 1 ? ' (need ≥1 GiB)' : ''}`);
+    }
+  } catch { /* statfs unsupported — skip */ }
+  // external toolchains (optional — amber via info when missing)
+  for (const [bin, hint] of [['go', 'go build ./cmd/foxforge'], ['rustc', 'cargo builds'], ['python3', 'native helpers']]) {
+    try {
+      const { spawnSync } = await import('node:child_process');
+      const r = spawnSync(bin, ['version'], { timeout: 3000, encoding: 'utf8' });
+      if (r.status === 0) {
+        const first = (r.stdout || '').split('\n')[0].trim().slice(0, 60);
+        ok(`toolchain ${bin} ${dim(first)}`);
+      } else info(`toolchain ${bin} ${dim('present (nonzero probe)')}`);
+    } catch { info(`toolchain ${bin} ${dim('missing — ' + hint)}`); }
+  }
   // deps
   const root = path.resolve(fileURLToPath(new URL('.', import.meta.url)), '../../..');
   for (const dep of ['esbuild', 'javascript-obfuscator', 'bytenode', 'better-sqlite3']) {
@@ -545,10 +580,182 @@ async function cmdDoctor() {
       r.ok ? ok(`server reachable ${creds.server}`) : bad(`server ${creds.server} → ${r.status}`);
     }
   } catch (e) { bad(`server unreachable: ${e.cause?.code || e.message}`); }
-  // writable home
+  // writable home (--fix creates it)
   try { fs.mkdirSync(HOME, { recursive: true }); ok(`home writable ${dim(HOME)}`); }
-  catch { bad(`home not writable ${HOME}`); }
+  catch (e) {
+    if (fix) {
+      try { fs.mkdirSync(HOME, { recursive: true, mode: 0o700 }); ok(`home created ${dim(HOME)}`); }
+      catch { bad(`home not writable ${HOME} (--fix failed: ${e.message})`); }
+    } else bad(`home not writable ${HOME} ${dim('(try: foxforge doctor --fix)')}`);
+  }
   out('');
+}
+
+/* ══ P8.8 / I2 — shell completions (zero-dep, generated from the command table) ══ */
+const COMMANDS = [
+  'help', 'version', 'init', 'login', 'logout', 'status', 'activate', 'keyless',
+  'keys', 'protect', 'build', 'doctor', 'tui', 'completion', 'update',
+];
+
+function completionScript(shell) {
+  const list = COMMANDS.join(' ');
+  if (shell === 'bash') {
+    return `# foxforge bash completion
+_foxforge_completions() {
+  local cur prev
+  cur="\${COMP_WORDS[COMP_CWORD]}"
+  prev="\${COMP_WORDS[COMP_CWORD-1]}"
+  case "$prev" in
+    completion) COMPREPLY=( $(compgen -W "bash zsh fish" -- "$cur") ); return ;;
+    activate)   COMPREPLY=(); return ;;
+  esac
+  if [[ "$cur" == -* ]]; then
+    COMPREPLY=( $(compgen -W "--help --version --check" -- "$cur") )
+  else
+    COMPREPLY=( $(compgen -W "${list}" -- "$cur") )
+  fi
+}
+complete -F _foxforge_completions foxforge
+`;
+  }
+  if (shell === 'zsh') {
+    return `#compdef foxforge
+# foxforge zsh completion
+_foxforge() {
+  local -a commands
+  commands=(${COMMANDS.map((c) => `'${c}'`).join(' ')})
+  if (( CURRENT == 2 )); then
+    _describe 'command' commands
+  elif [[ \${words[2]} == completion ]]; then
+    compadd bash zsh fish
+  fi
+}
+compdef _foxforge foxforge
+`;
+  }
+  if (shell === 'fish') {
+    return `# foxforge fish completion
+complete -c foxforge -f
+for c in ${list}
+  complete -c foxforge -a "$c"
+end
+complete -c foxforge -a "completion" -n "__fish_seen_subcommand_from completion" -a "bash zsh fish"
+`;
+  }
+  return null;
+}
+
+async function cmdCompletion(args) {
+  const shell = (args[0] || '').toLowerCase();
+  const script = completionScript(shell);
+  if (!script) fail('usage: foxforge completion bash|zsh|fish');
+  process.stdout.write(script);
+}
+
+/* ══ P8.8 / I1 — auto-update channel (GitHub Releases + SHA256SUMS verify) ══ */
+const REPO = 'NggKhaiz/RavenHub-License-System';
+
+function verTuple(v) {
+  return String(v).replace(/^v/, '').split(/[.\-+ ]/).map((n) => parseInt(n, 10) || 0);
+}
+function verLt(a, b) {
+  const A = verTuple(a), B = verTuple(b);
+  for (let i = 0; i < Math.max(A.length, B.length); i++) {
+    if ((A[i] || 0) < (B[i] || 0)) return true;
+    if ((A[i] || 0) > (B[i] || 0)) return false;
+  }
+  return false;
+}
+function platformAssetName() {
+  const osMap = { linux: 'linux', darwin: 'darwin', win32: 'windows' };
+  const archMap = { x64: 'amd64', arm64: 'arm64' };
+  const os = osMap[process.platform];
+  const arch = archMap[process.arch];
+  if (!os || !arch) return null;
+  return `foxforge-${os}-${arch}${os === 'windows' ? '.exe' : ''}`;
+}
+
+async function cmdUpdate(args) {
+  const checkOnly = args.includes('--check');
+  out(`\n  ${peach(bold('FOXFORGE UPDATE'))} ${dim(VERSION)}\n`);
+  let rel;
+  try {
+    const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
+      headers: { accept: 'application/vnd.github+json', 'user-agent': 'foxforge-cli' },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!r.ok) throw new Error(`github → ${r.status}`);
+    rel = await r.json();
+  } catch (e) {
+    bad(`update check failed: ${e.cause?.code || e.message}`);
+    info(dim('offline? run again when reachable — nothing was changed'));
+    process.exitCode = 1;
+    return;
+  }
+  const latest = String(rel.tag_name || '').replace(/^v/, '');
+  const current = VERSION.split(' ')[0];
+  if (!latest || !verLt(current, latest)) {
+    ok(`up to date ${dim(`(${current})`)}`);
+    if (rel.html_url) info(dim(rel.html_url));
+    return;
+  }
+  ok(`update available ${dim(current)} → ${bold(latest)}`);
+  if (checkOnly) { info(dim('run `foxforge update` to apply (SHA256SUMS verified)')); return; }
+
+  // full update: download SHA256SUMS + matching platform asset, verify, replace
+  const sumsAsset = (rel.assets || []).find((a) => a.name === 'SHA256SUMS');
+  const binName = platformAssetName();
+  const binAsset = (rel.assets || []).find((a) => a.name === binName);
+  if (!sumsAsset || !binAsset) {
+    bad(`release ${latest} has no assets for this platform (${binName || process.platform})`);
+    process.exitCode = 1;
+    return;
+  }
+  const sumsText = await (await fetch(sumsAsset.browser_download_url, { signal: AbortSignal.timeout(15000) })).text();
+  const expected = sumsText.split(/\r?\n/)
+    .map((l) => l.trim().split(/\s+/))
+    .find((parts) => parts.length >= 2 && parts[1].replace(/^\*/, '') === binName)?.[0];
+  if (!expected || !/^[0-9a-f]{64}$/i.test(expected)) {
+    bad('SHA256SUMS has no entry for this binary — refusing to update (fail-closed)');
+    process.exitCode = 1;
+    return;
+  }
+  info(dim('downloading ' + binName + '…'));
+  const buf = Buffer.from(await (await fetch(binAsset.browser_download_url, { signal: AbortSignal.timeout(60000) })).arrayBuffer());
+  const actual = (await import('node:crypto')).createHash('sha256').update(buf).digest('hex');
+  if (actual !== expected.toLowerCase()) {
+    bad(`SHA256 mismatch — expected ${expected}, got ${actual}. Refusing (fail-closed).`);
+    process.exitCode = 1;
+    return;
+  }
+  ok('SHA256 verified ' + dim(expected.slice(0, 16) + '…'));
+  // atomic self-replace only when running as a standalone binary; npm-managed
+  // installs get the verified artifact staged with instructions instead.
+  const self = process.argv[1];
+  const isStandalone = self && !self.endsWith('.js') && fs.existsSync(self) && fs.statSync(self).isFile();
+  if (isStandalone) {
+    const tmp = self + '.new';
+    fs.writeFileSync(tmp, buf);
+    fs.chmodSync(tmp, 0o755);
+    const old = self + '.old';
+    try { fs.renameSync(self, old); } catch (e) { bad(`cannot move current binary: ${e.message}`); process.exitCode = 1; return; }
+    try { fs.renameSync(tmp, self); } catch (e) {
+      try { fs.renameSync(old, self); } catch { /* rollback best-effort */ }
+      bad(`cannot install new binary: ${e.message}`);
+      process.exitCode = 1;
+      return;
+    }
+    try { fs.unlinkSync(old); } catch { /* windows may keep it briefly */ }
+    ok(`replaced ${dim(self)} — restart foxforge to use ${latest}`);
+  } else {
+    const dest = path.join(HOME, 'foxforge-update');
+    fs.mkdirSync(dest, { recursive: true });
+    const file = path.join(dest, binName);
+    fs.writeFileSync(file, buf);
+    fs.chmodSync(file, 0o755);
+    ok(`staged ${dim(file)} ${dim(`(sha ok, ${buf.length} bytes)`)}`);
+    info(dim('npm-managed install: replace your foxforge bin with this file, or wait for the package update'));
+  }
 }
 
 /* ══ TUI ══ */
@@ -706,8 +913,10 @@ const HELP = `
          status|reset]
     protect <entry>          build protected artifact (--app= --out= --profile=)
     build                    protect using ${CONFIG}
-    doctor                   diagnose environment
+    doctor                   diagnose environment (--fix repairs what it can)
     tui                      interactive dashboard (↑↓ enter q)
+    completion <shell>       print bash | zsh | fish completion script
+    update [--check]         fetch release, verify SHA256SUMS, self-replace
     version | --version      print version
 `;
 
@@ -726,7 +935,9 @@ async function main() {
     if (cmd === 'keys') return await cmdKeys(args.slice(1));
     if (cmd === 'protect') return await cmdProtect(args.slice(1));
     if (cmd === 'build') return await cmdBuild(args.slice(1));
-    if (cmd === 'doctor') return await cmdDoctor();
+    if (cmd === 'doctor') return await cmdDoctor(args.slice(1));
+    if (cmd === 'completion') return await cmdCompletion(args.slice(1));
+    if (cmd === 'update') return await cmdUpdate(args.slice(1));
     if (cmd === 'tui') return await cmdTui();
     bad(`unknown command: ${cmd}`);
     out(HELP);

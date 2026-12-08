@@ -59,3 +59,20 @@ npm start          # SQLite, no external services
 All SDKs share one envelope, so a single license server covers every
 product you ship. Server-side validation cost stays in single-digit
 milliseconds under load (budgets are re-proven by `npm run test:load`).
+
+## Offline cache hardening (P8.8 / I4)
+
+A client that caches a verified grant must make replay expensive:
+
+- **Grace window ≤ 72h** — a cached grant is usable offline for at most
+  three days; after that the client refuses and re-contacts the server.
+  Never extend the window client-side: the server's `exp` is authoritative.
+- **Monotonic counter** — store the highest `iat`/`seq` seen per app and
+  reject any grant with a lower value (rollback protection: an attacker
+  replaying an older, still-unexpired bundle gets a hard fail).
+- **Tamper binding** — persist `{payload, signature}` verbatim; re-verify
+  the signature on every load, never trust a deserialized `valid: true`.
+- **Swift parity** — `RavenHubCore` implements the same rules: the offline
+  check order is signature → expiry → app → device, fail-closed at each
+  step, with the counter stored in the app's Keychain/UserDefaults next to
+  the grant.
