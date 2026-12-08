@@ -32,7 +32,7 @@ func FuzzKeyFormat(f *testing.F) {
 	f.Add("RAVEN-0123456789ABCDEF-0123456789ABCDEF")     // v2 shape
 
 	f.Fuzz(func(t *testing.T, key string) {
-		ok, _, _, _ := Precheck(key, salt)
+		ok, _, _, _, _ := Precheck(key, salt)
 		_ = ok // never panics; wrong results are fine, crashes are not
 	})
 }
