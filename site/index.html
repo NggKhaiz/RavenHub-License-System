@@ -30,6 +30,8 @@
         <a href="#workflow">Workflow</a>
         <a href="#quickstart">Quickstart</a>
         <a href="#security">Security</a>
+        <a href="#ios">iOS</a>
+        <a href="#keyless">Keyless</a>
         <a href="/docs/">Docs</a>
       </nav>
       <a class="btn btn-primary header-cta" href="/panel/">Open panel</a>
@@ -277,6 +279,65 @@ npm start
         <p class="hint-line">
           Full threat model and the complete layer list live in
           <a href="https://github.com/NggKhaiz/RavenHub-License-System/blob/HEAD/SECURITY.md">SECURITY.md</a>.
+        </p>
+      </div>
+    </section>
+
+    <!-- iOS SDK — offline verification on device (P8.6) -->
+    <section id="ios" class="section">
+      <div class="wrap">
+        <h2>iOS &amp; IPA: verify offline, on device</h2>
+        <p class="section-lede">
+          RavenHubCore is a Swift package with zero dependencies. It verifies a
+          license response with the same canonical-JSON bytes as the server —
+          no network, no trust, no bypass.
+        </p>
+        <div class="sec-list">
+          <div class="sec-item">
+            <h3><span class="sec-glyph" aria-hidden="true">//</span>Byte-parity verifier</h3>
+            <p>Canonical JSON (sorted keys, escapes, UTF-8, RFC4648 base64) and P-256 ECDSA over <code>FF1|license-res|…</code> — exactly what JavaScript and Go sign.</p>
+          </div>
+          <div class="sec-item">
+            <h3><span class="sec-glyph" aria-hidden="true">//</span>Fail-closed by default</h3>
+            <p>Expired, wrong app, device mismatch, tampered signature, malformed JSON — every path returns <code>valid: false</code>. There is no “maybe”.</p>
+          </div>
+          <div class="sec-item">
+            <h3><span class="sec-glyph" aria-hidden="true">//</span>One call</h3>
+            <p><code>RavenHub.verify(response, hwid, app)</code> — drop the package in, paste the response, ship. CI runs the full Swift test suite on every push.</p>
+          </div>
+        </div>
+        <p class="hint-line">
+          Integration guide: <a href="/docs/ios/">iOS &amp; IPA</a> ·
+          <code>foxforge build --target ios</code> for release binaries.
+        </p>
+      </div>
+    </section>
+
+    <!-- Keyless — H1/H2 (P8.7) -->
+    <section id="keyless" class="section">
+      <div class="wrap">
+        <h2>Keyless when you want it</h2>
+        <p class="section-lede">
+          Two independent options: a fully local CLI, and a per-app server
+          policy that turns the device itself into the credential.
+        </p>
+        <div class="sec-list">
+          <div class="sec-item">
+            <h3><span class="sec-glyph" aria-hidden="true">//</span>CLI local mode</h3>
+            <p><code>foxforge keyless</code> — no account, no network. Commands that need login print a clear notice instead of failing red.</p>
+          </div>
+          <div class="sec-item">
+            <h3><span class="sec-glyph" aria-hidden="true">//</span>Fingerprint policy</h3>
+            <p>Admin flips one toggle per app: devices activate with their hardware ID only. Every grant is signed, audited, and device-bound.</p>
+          </div>
+          <div class="sec-item">
+            <h3><span class="sec-glyph" aria-hidden="true">//</span>First-run policy</h3>
+            <p>One typed key binds the machine once — after that the device re-grants offline. The user feels keyless; the audit trail does not.</p>
+          </div>
+        </div>
+        <p class="hint-line">
+          Details: <a href="/docs/keyless/">Keyless modes</a> · default is
+          <code>off</code> — nothing activates without an explicit opt-in.
         </p>
       </div>
     </section>

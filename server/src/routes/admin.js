@@ -52,6 +52,14 @@ export function adminRoutes({ config, license, audit, rateAdmin, db }) {
   });
 
   // ── keys ────────────────────────────────────────────────────────
+  // P8.7 / H2 — keyless policy toggle (admin CRM; every change audited)
+  r.post('/apps/:slug/keyless', json('4kb'), (req, res, next) => {
+    try {
+      const { mode } = req.body || {};
+      res.json(license.setKeylessPolicy({ slug: req.params.slug, mode }));
+    } catch (e) { next(e); }
+  });
+
   r.get('/keys', (req, res, next) => {
     try {
       const limit = Math.min(parseInt(req.query.limit, 10) || 200, 500);

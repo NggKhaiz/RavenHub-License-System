@@ -62,6 +62,14 @@ export function validateRoutes({ config, license, rateValidate }) {
   r.post('/v1/validate', budget, express.json({ limit: config.limits.jsonBodyBytes }), simpleValidate);
   r.post('/validate', budget, express.json({ limit: config.limits.jsonBodyBytes }), simpleValidate); // legacy exact path
 
+  // P8.7 / H2 — keyless activation (device-bound grant; policy per app)
+  r.post('/v1/keyless', budget, express.json({ limit: config.limits.jsonBodyBytes }), (req, res, next) => {
+    try {
+      const { slug, hwid } = req.body || {};
+      res.json(license.keylessActivate({ slug, hwid }));
+    } catch (e) { onFail(req, res, e, next); }
+  });
+
   // public key of an app (clients pin this — safe to expose)
   r.get('/v1/public-key/:slug', budget, (req, res, next) => {
     try {

@@ -114,6 +114,10 @@ export function errorHandler(err, req, res, _next) {
     res.status(401).json({ error: 'UNAUTHORIZED' });
     return;
   }
+  if (code === 'FORBIDDEN') {
+    res.status(403).json({ error: 'FORBIDDEN' });
+    return;
+  }
   if (code === 'RATE_LIMITED') {
     res.status(429).json({ error: 'RATE_LIMITED', retryAfter: err.retryAfter });
     return;

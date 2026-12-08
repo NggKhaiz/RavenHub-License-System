@@ -207,4 +207,10 @@ export function migrate(db) {
   if (!cols.some((c) => c.name === 'customer_id')) {
     db.exec('ALTER TABLE licenses ADD COLUMN customer_id INTEGER');
   }
+  // P8.7 / H2 — keyless policy per app: off | fingerprint | first-run.
+  // Additive column (existing DBs predate it), fail-closed default 'off'.
+  const appCols = db.prepare('PRAGMA table_info(apps)').all();
+  if (!appCols.some((c) => c.name === 'keyless')) {
+    db.exec("ALTER TABLE apps ADD COLUMN keyless TEXT NOT NULL DEFAULT 'off'");
+  }
 }
