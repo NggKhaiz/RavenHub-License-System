@@ -289,7 +289,7 @@ jobs:
           VERSION=$(node -p "require('../package.json').version" 2>/dev/null || echo dev)
           EXT=""
           case "${{ matrix.os }}" in windows*) EXT=".exe";; esac
-          OUT="../dist/foxforge-smoke-${{ matrix.os }}${EXT}"
+          OUT="$GITHUB_WORKSPACE/dist/foxforge-smoke-${{ matrix.os }}${EXT}"
           mkdir -p ../dist
           CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o "$OUT" ./cmd/foxforge
           echo "BIN=$OUT" >> "$GITHUB_ENV"
