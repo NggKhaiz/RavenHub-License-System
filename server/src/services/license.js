@@ -18,6 +18,7 @@ import {
   keyFingerprint,
   PURPOSES,
   generateKey,
+  checksum,
   precheckKey,
   pack,
   hkdf,
@@ -308,6 +309,111 @@ export function createLicenseService({ db, config, audit, identity }) {
     };
   }
 
+  // ── P8.7 / H2 — keyless activation ─────────────────────────────
+  // Policy per app (admin CRM toggle):
+  //   off        → keyless activate rejected (default, fail-closed)
+  //   fingerprint→ every device self-grants by HWID (the device IS the key)
+  //   first-run  → device must have completed ONE normal key activation;
+  //                afterwards it re-grants offline by HWID only
+  const KEYLESS_MODES = new Set(['off', 'fingerprint', 'first-run']);
+
+  function keylessLicenseKey(app, hwid) {
+    // deterministic per (app, hwid), valid KEY_RE shape so a client may even
+    // re-validate it through /v1/validate (checksum = keyfmt HMAC)
+    const body = crypto.createHmac('sha256', app.key_check_salt)
+      .update('keyless:' + hwid)
+      .digest('hex').slice(0, 16).toUpperCase();
+    const chk = checksum(app.key_prefix, body, app.key_check_salt);
+    return `${app.key_prefix}-${body}-${chk}`;
+  }
+
+  function grantFor(app, lic, now) {
+    // payload shape mirrors simpleValidate — verifiers treat both identically
+    const payload = {
+      key: lic.key, hwid: null, app: app.slug, exp: lic.expires_at, iat: now,
+      ttlHours: Math.min(168, Math.max(1, Math.floor((lic.expires_at - now) / 3600_000))),
+      v: PROTOCOL_VERSION,
+    };
+    return {
+      valid: true,
+      payload,
+      signature: sign(app.sign_priv, PURPOSES.LICENSE_RES, payload),
+      pub: app.sign_pub,
+    };
+  }
+
+  function keylessActivate({ slug, hwid }) {
+    const app = q.appBySlug.get(slug);
+    if (!app || app.status !== 'active') throw new RavenError('INVALID_FORMAT', 'unknown app');
+    if (typeof hwid !== 'string' || !/^[0-9a-f]{64}$/.test(hwid)) {
+      throw new RavenError('INVALID_FORMAT', 'fields invalid');
+    }
+    const mode = KEYLESS_MODES.has(app.keyless) ? app.keyless : 'off';
+    if (mode === 'off') {
+      audit.recordDeferred('client', 'license.keyless-rejected', app.slug, { mode });
+      throw new RavenError('FORBIDDEN', 'keyless disabled for this app');
+    }
+
+    const now = Date.now();
+
+    if (mode === 'fingerprint') {
+      const key = keylessLicenseKey(app, hwid);
+      let lic = q.licenseByKey.get(app.id, key);
+      if (!lic) {
+        const expiresAt = now + EXPIRY_MS.monthly;
+        const info = q.insertLicense.run(
+          app.id, key, 'monthly', expiresAt, 1,
+          JSON.stringify([hwid]), 'keyless:fingerprint', now, null,
+        );
+        lic = q.licenseByKey.get(app.id, key);
+        if (!lic) throw new RavenError('INVALID_FORMAT', 'keyless grant failed');
+        void info;
+        audit.record('server', 'license.keyless-fingerprint', app.slug, { hwid: hwid.slice(0, 12) + '…' });
+      } else {
+        if (lic.status !== 'active') throw new RavenError('LICENSE_' + lic.status.toUpperCase(), 'not active');
+        if (lic.expires_at <= now) throw new RavenError('EXPIRED', 'expired');
+        let hwids = [];
+        try { hwids = JSON.parse(lic.hwids); } catch { hwids = []; }
+        if (!Array.isArray(hwids)) hwids = [];
+        if (!hwids.includes(hwid)) {
+          if (hwids.length >= lic.max_devices) throw new RavenError('DEVICE_LIMIT', 'device limit reached');
+          hwids.push(hwid);
+          q.updateLicense.run(lic.status, JSON.stringify(hwids), now, lic.id);
+        } else {
+          bumpValidation(lic.id, now);
+        }
+        audit.recordDeferred('client', 'license.keyless-fingerprint', app.slug, { hwid: hwid.slice(0, 12) + '…' });
+      }
+      return grantFor(app, lic, now);
+    }
+
+    // mode === 'first-run' — device must already be bound by a NORMAL key activation
+    const bound = db.prepare(
+      'SELECT * FROM licenses WHERE app_id = ? AND hwids LIKE ? ORDER BY id DESC LIMIT 1',
+    ).get(app.id, `%%"${hwid}"%`);
+    if (!bound) {
+      audit.recordDeferred('client', 'license.keyless-first-run-blocked', app.slug, {});
+      throw new RavenError('FORBIDDEN', 'first-run: activate once with a license key');
+    }
+    if (bound.status !== 'active') throw new RavenError('LICENSE_' + bound.status.toUpperCase(), 'not active');
+    if (bound.expires_at <= now) throw new RavenError('EXPIRED', 'expired');
+    bumpValidation(bound.id, now);
+    audit.recordDeferred('client', 'license.keyless-first-run', app.slug, { hwid: hwid.slice(0, 12) + '…' });
+    return grantFor(app, bound, now);
+  }
+
+  function setKeylessPolicy({ slug, mode, actor = 'admin' }) {
+    const app = q.appBySlug.get(slug);
+    if (!app) throw new RavenError('NOT_FOUND', 'app not found');
+    if (!KEYLESS_MODES.has(mode)) throw new RavenError('INVALID_FORMAT', 'mode must be off|fingerprint|first-run');
+    db.tx(() => {
+      const info = db.prepare('UPDATE apps SET keyless = ? WHERE id = ?').run(mode, app.id);
+      if (info.changes === 0) throw new RavenError('NOT_FOUND', 'app not found');
+      audit.record(actor, 'app.keyless', slug, { mode, from: app.keyless });
+    });
+    return { slug, keyless: mode };
+  }
+
   function stats() {
     flushValidationCounts();
     const now = Date.now();
@@ -330,6 +436,7 @@ export function createLicenseService({ db, config, audit, identity }) {
 
   return {
     createApp, issueKey, handshakeInit, handshakeVerify, simpleValidate,
+    keylessActivate, setKeylessPolicy,
     stats, listLicenses, precheck,
     listApps: () => q.apps.all(),
     getApp: (slug) => q.appBySlug.get(slug),
