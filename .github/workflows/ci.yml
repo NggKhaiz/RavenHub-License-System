@@ -80,12 +80,16 @@ jobs:
           node test/bench/http-validate.mjs 500 8 --json > bench3.json
       - name: Regression gate vs baseline
         run: node scripts/bench-gate.mjs bench1.json bench2.json bench3.json
+      - name: Activate-1k bench (plan D — full FF1 handshake, p50 <20ms)
+        run: node test/bench/activate.mjs 1000 --json --budget=20 > activate.json
       - name: Upload bench runs
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: bench-runs
-          path: bench*.json
+          path: |
+            bench*.json
+            activate.json
           retention-days: 7
 
   # Phase 4e — landing performance gate (mobile390, perf ≥95).
@@ -258,6 +262,14 @@ jobs:
             exit 1
           }
           tail -20 /tmp/test.log
+      - name: Fuzz key format (plan B — prefix/body, 30s)
+        working-directory: server-go
+        run: |
+          set -euo pipefail
+          for target in FuzzKeyFormat FuzzChecksum; do
+            echo "::notice title=fuzz::$target"
+            go test ./internal/ffkey -run '^$' -fuzz "$target" -fuzztime 30s
+          done
 
   # P8.5 / F2 — "built binary MUST run": native build + RUN on every OS/arch.
   # A target that compiles but cannot execute fails here (exit 0 required).
@@ -274,6 +286,10 @@ jobs:
         with:
           go-version: stable
           cache: false
+      - uses: docker/setup-qemu-action@v3
+        if: matrix.os == 'ubuntu-latest' # docker/qemu absent on macOS+Windows legs
+        with:
+          platforms: arm64
       - name: go mod tidy (sandbox cannot fetch modules — CI resolves)
         shell: bash
         working-directory: server-go
@@ -315,6 +331,19 @@ jobs:
             GOOS=$GOOS_T GOARCH=$a CGO_ENABLED=0 go build -trimpath -o "/tmp/x-$GOOS_T-$a$EXT" ./cmd/foxforge
             echo "::notice title=cross::${GOOS_T}/${a} compiles"
           done
+      - name: qemu-arm64 RUN (DoD #6 — cross binary must execute)
+        if: matrix.os == 'ubuntu-latest'
+        shell: bash
+        run: |
+          set -euo pipefail
+          ARM=/tmp/x-linux-arm64
+          test -x "$ARM" || { echo "::error title=qemu::arm64 binary missing"; exit 1; }
+          if ! "$ARM" --version; then
+            echo "::error title=qemu::arm64 binary did not run under qemu binfmt"
+            exit 1
+          fi
+          "$ARM" doctor || { echo "::error title=qemu::arm64 doctor failed"; exit 1; }
+          echo "::notice title=qemu::linux/arm64 binary runs (--version + doctor exit 0)"
 
   # P8.6 / A — Swift SDK: canonical parity + offline ECDSA verify + tamper
   # gates. Fixture is produced by packages/core (cross-language contract).

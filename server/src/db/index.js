@@ -11,6 +11,7 @@ export async function openDb(dbPath) {
     const db = new Database(dbPath);
     db.exec('PRAGMA journal_mode = WAL');
     db.exec('PRAGMA synchronous = NORMAL');
+    db.exec('PRAGMA busy_timeout = 5000'); // wait, don't SQLITE_BUSY (plan D)
     db.exec('PRAGMA foreign_keys = ON');
     db.exec('PRAGMA mmap_size = 268435456'); // 256MB — hot pages stay mapped
     db.exec('PRAGMA cache_size = -16000');    // 16MB page cache
@@ -20,6 +21,7 @@ export async function openDb(dbPath) {
   const db = new init(dbPath);
   db.pragma('journal_mode = WAL');
   db.pragma('synchronous = NORMAL');
+  db.pragma('busy_timeout = 5000'); // wait, don't SQLITE_BUSY (plan D)
   db.pragma('foreign_keys = ON');
   db.pragma('mmap_size = 268435456'); // 256MB — hot pages stay mapped
   db.pragma('cache_size = -16000');    // 16MB page cache
@@ -27,6 +29,9 @@ export async function openDb(dbPath) {
 }
 
 const cache = new WeakMap();
+/** Prepared-statement cache — one native stmt per (db, sql), hit forever after.
+ *  Exported for the stmt-cache-hit unit test (plan D). */
+export function stmtCached(obj, sql) { return cached(obj, sql); }
 function cached(obj, sql) {
   let m = cache.get(obj);
   if (!m) { m = new Map(); cache.set(obj, m); }

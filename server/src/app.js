@@ -22,6 +22,7 @@ import { createFedSync } from './services/fedsync.js';
 import { requireJWT } from './middleware/index.js';
 
 export async function createApp(config) {
+  const bootT0 = performance.now();
   const db = await openDb(config.dbPath);
   migrate(db);
 
@@ -118,5 +119,11 @@ export async function createApp(config) {
     try { db.close(); } catch { /* already closed */ }
   });
 
-  return { app, db, audit, license, builds };
+  // P8.8 / D — structured boot metric (stderr; budget <2s asserted in tests)
+  const bootMs = performance.now() - bootT0;
+  try {
+    process.stderr.write(JSON.stringify({ ts: Date.now(), evt: 'boot', dur_ms: Math.round(bootMs) }) + '\n');
+  } catch { /* logging must never break boot */ }
+
+  return { app, db, audit, license, builds, bootMs };
 }

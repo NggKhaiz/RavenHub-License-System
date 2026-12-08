@@ -253,3 +253,55 @@ describe('tui/banner', () => {
     assert.match(b, /device bound/);
   });
 });
+
+/* ── P8.8 / G — snapshot output (pinned TTY): golden layout, SGR-stripped ── */
+describe('tui/snapshot (pinned TTY)', () => {
+  afterEach(restoreTty);
+
+  const GOLDEN_BOX = [
+    '┌─ SNAPSHOT ─────────────────┐',
+    '│ alpha                      │',
+    '│ beta line                  │',
+    '└────────────────────────────┘',
+  ].join('\n');
+
+  const GOLDEN_BANNER = [
+    ' ███████╗ ██████╗ ███████╗ ██████╗██╗  ██╗',
+    ' ██╔════╝██╔═══██╗██╔════╝██╔════╝╚██╗██╔╝',
+    ' █████╗  ██║   ██║█████╗  ██║      ╚███╝  ',
+    ' ██╔══╝  ██║   ██║██╔══╝  ██║      ██╔██╗ ',
+    ' ██║     ╚██████╔╝██║     ╚██████╗██╔╝ ██╗',
+    ' ╚═╝      ╚═════╝ ╚═╝      ╚═════╝╚═╝  ╚═╝',
+    '  FORGE · secure by default · 8.0.0',
+  ].join('\n');
+
+  const strip = (s) => s.replace(/\x1b\[[0-9;]*m/g, '');
+
+  test('box golden — fixed width 40, layout byte-exact (color on)', () => {
+    forceTty({ color: true });
+    const out = box('SNAPSHOT', ['alpha', 'beta line'], { width: 40, accent: PALETTE.peach });
+    assert.equal(strip(out), GOLDEN_BOX, 'box layout drifted from golden');
+    assert.equal(visibleLen(out.split('\n')[0]), visibleLen(GOLDEN_BOX.split('\n')[0]),
+      'visible width must match golden regardless of SGR');
+  });
+
+  test('box golden under NO_COLOR — byte-identical plain output', () => {
+    forceTty({ color: false });
+    const out = box('SNAPSHOT', ['alpha', 'beta line'], { width: 40, accent: PALETTE.peach });
+    assert.equal(out, GOLDEN_BOX, 'NO_COLOR output must equal the golden layout');
+    assert.doesNotMatch(out, /\x1b\[/, 'no escape sequences when color off');
+  });
+
+  test('banner golden — version line pinned, SGR-stripped', () => {
+    forceTty({ color: true });
+    const out = banner({ version: '8.0.0', shimmer: false });
+    assert.equal(strip(out), GOLDEN_BANNER, 'banner art drifted from golden');
+  });
+
+  test('banner under NO_COLOR — byte-identical to stripped golden', () => {
+    forceTty({ color: false });
+    const out = banner({ version: '8.0.0', shimmer: false });
+    assert.equal(out, GOLDEN_BANNER);
+    assert.doesNotMatch(out, /\x1b\[/);
+  });
+});

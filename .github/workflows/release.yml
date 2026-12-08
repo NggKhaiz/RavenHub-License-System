@@ -1,0 +1,76 @@
+# P8.8 / plan §13 — draft release automation (free tier).
+# Tag v* → build all 5 targets → smoke-run what this host can execute
+# (linux-amd64 native + linux-arm64 under qemu) → SHA256SUMS → DRAFT release.
+# Artifacts are uploaded ONLY after every smoke step passes.
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write # gh release create / upload assets
+
+jobs:
+  build-and-draft:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: go mod tidy (sandbox cannot fetch modules — CI resolves)
+        working-directory: server-go
+        run: |
+          go mod tidy > /tmp/tidy.log 2>&1 || {
+            head -40 /tmp/tidy.log | while IFS= read -r l; do echo "::error title=go mod tidy::$l"; done
+            exit 1
+          }
+
+      - name: Build all targets + SHA256SUMS
+        run: bash scripts/build-release.sh
+
+      - name: Smoke — native linux/amd64 must run
+        run: |
+          set -euo pipefail
+          BIN=$(ls dist/foxforge-*-linux-amd64)
+          test -x "$BIN"
+          "$BIN" --version
+          "$BIN" doctor
+
+      - name: Smoke — linux/arm64 must run under qemu (DoD #6)
+        run: |
+          set -euo pipefail
+          ARM=$(ls dist/foxforge-*-linux-arm64)
+          test -x "$ARM"
+          if ! "$ARM" --version >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq qemu-user-static
+          fi
+          "$ARM" --version
+          "$ARM" doctor
+
+      - name: Smoke — SHA256SUMS verifies every listed asset
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum -c SHA256SUMS
+
+      - name: Draft release (only reached when all smoke steps pass)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release create "$GITHUB_REF_NAME" \
+            --repo "$GITHUB_REPOSITORY" \
+            --draft \
+            --title "FoxForge $GITHUB_REF_NAME" \
+            --generate-notes \
+            dist/foxforge-* dist/SHA256SUMS
