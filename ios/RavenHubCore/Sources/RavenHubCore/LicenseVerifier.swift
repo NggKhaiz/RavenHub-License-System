@@ -1,0 +1,172 @@
+import Foundation
+import CryptoKit
+
+/// Errors — fail-closed: every failure mode is explicit; nothing ever
+/// returns "valid" on ambiguity.
+public enum LicenseError: Error, Equatable, Sendable {
+    case malformedPayload
+    case badSignature
+    case wrongPurpose
+    case wrongApp(expected: String, got: String)
+    case expired(at: Date)
+    case deviceMismatch(expected: String, got: String)
+    case unsupportedVersion(Int)
+}
+
+/// Server-signed license payload (Node `simpleValidate` response shape).
+/// `signature` = base64 DER ECDSA P-256 over
+/// `FF1|license-res|<canonical(payload)>` — byte-parity with
+/// packages/core/src/ecdsa.js + canonical.js.
+public struct LicenseResponse: Codable, Sendable {
+    public let valid: Bool
+    public let payload: Payload
+    public let signature: String
+    public let pub: String
+
+    public struct Payload: Codable, Sendable {
+        public let key: String
+        public let hwid: String
+        public let app: String
+        public let exp: Double
+        public let iat: Double
+        public let ttlHours: Double
+        public let v: Int
+    }
+}
+
+public enum RavenHub {
+    public static let purpose = "license-res"
+
+    // MARK: - Canonical JSON (parity with packages/core/src/canonical.js)
+
+    /// Deterministic serialization: recursively sorted keys, no whitespace,
+    /// JSON.stringify-compatible escaping. Only the types the license
+    /// payload uses are supported (string / int-like Double / Bool) —
+    /// anything else throws (fail-closed, no silent coercion).
+    public static func canonical(_ value: Any) throws -> String {
+        switch value {
+        case is NSNull:
+            return "null"
+        case let s as String:
+            return jsonString(s)
+        case let b as Bool:
+            // Bool check must precede NSNumber/Double bridging
+            return b ? "true" : "false"
+        case let n as Int:
+            return String(n)
+        case let d as Double:
+            guard d.isFinite else { throw LicenseError.malformedPayload }
+            // integer-valued doubles print exactly like JS JSON.stringify
+            if d.truncatingRemainder(dividingBy: 1) == 0,
+               abs(d) < 9_007_199_254_740_992 {
+                return String(Int64(d))
+            }
+            return String(d)
+        case let arr as [Any]:
+            return "[" + (try arr.map { try canonical($0) }).joined(separator: ",") + "]"
+        case let dict as [String: Any]:
+            let keys = dict.keys.sorted()
+            let parts = try keys.map { k -> String in
+                guard let v = dict[k] else { throw LicenseError.malformedPayload }
+                return jsonString(k) + ":" + (try canonical(v))
+            }
+            return "{" + parts.joined(separator: ",") + "}"
+        default:
+            throw LicenseError.malformedPayload
+        }
+    }
+
+    /// JSON string escaping — matches JS JSON.stringify for the payload
+    /// charset (quotes, backslash, control chars, \n \r \t).
+    static func jsonString(_ s: String) -> String {
+        var out = "\""
+        for ch in s.unicodeScalars {
+            switch ch {
+            case "\"": out += "\\\""
+            case "\\": out += "\\\\"
+            case "\n": out += "\\n"
+            case "\r": out += "\\r"
+            case "\t": out += "\\t"
+            default:
+                if ch.value < 0x20 {
+                    out += String(format: "\\u%04x", ch.value)
+                } else {
+                    out.unicodeScalars.append(ch)
+                }
+            }
+        }
+        out += "\""
+        return out
+    }
+
+    // MARK: - Signature verification
+
+    /// Verify a server license response OFFLINE.
+    /// - Parameters:
+    ///   - response: decoded JSON body from POST /v1/validate
+    ///   - appSlug: expected app (rejects cross-app replay)
+    ///   - deviceHWID: local device id (nil = skip bind check)
+    ///   - now: injectable clock (tests)
+    public static func verify(
+        _ response: LicenseResponse,
+        appSlug: String,
+        deviceHWID: String? = nil,
+        now: Date = Date()
+    ) throws {
+        guard response.valid else { throw LicenseError.malformedPayload }
+        guard response.payload.v >= 1 else {
+            throw LicenseError.unsupportedVersion(response.payload.v)
+        }
+        guard response.payload.app == appSlug else {
+            throw LicenseError.wrongApp(expected: appSlug, got: response.payload.app)
+        }
+
+        // domain-separated message (ffecdsa.domainMessage parity)
+        let canon: String
+        do {
+            canon = try canonical(response.payload.asDictionary())
+        } catch {
+            throw LicenseError.malformedPayload
+        }
+        let domain = "FF1|\(purpose)|\(canon)"
+
+        // key: raw P-256 from base64 SPKI (X9.63 / SubjectPublicKeyInfo)
+        guard let pubData = Data(base64Encoded: response.pub),
+              let publicKey = try? P256.Signing.PublicKey(derRepresentation: pubData) else {
+            throw LicenseError.malformedPayload
+        }
+        guard let sigData = Data(base64Encoded: response.signature),
+              let signature = try? P256.Signing.ECDSASignature(derRepresentation: sigData) else {
+            throw LicenseError.badSignature
+        }
+        // CryptoKit hashes the provided data with SHA-256 internally —
+        // the server signed sha256(domain), so we hand it the domain bytes.
+        guard publicKey.isValidSignature(signature, for: Data(domain.utf8)) else {
+            throw LicenseError.badSignature
+        }
+
+        let exp = Date(timeIntervalSince1970: response.payload.exp / 1000)
+        if now > exp {
+            throw LicenseError.expired(at: exp)
+        }
+        if let bound = response.payload.hwid.isEmpty ? nil : response.payload.hwid,
+           let local = deviceHWID, bound != local {
+            throw LicenseError.deviceMismatch(expected: bound, got: local)
+        }
+    }
+}
+
+private extension LicenseResponse.Payload {
+    /// Codable → [String: Any] for canonicalization (keeps CodingKeys exact).
+    func asDictionary() -> [String: Any] {
+        [
+            "key": key,
+            "hwid": hwid,
+            "app": app,
+            "exp": exp,
+            "iat": iat,
+            "ttlHours": ttlHours,
+            "v": v,
+        ]
+    }
+}

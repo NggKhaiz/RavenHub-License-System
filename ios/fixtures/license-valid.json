@@ -1,0 +1,15 @@
+{
+  "pub": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEZscgKSwcJrlxnTqIBuAUxwV2niFI\nPwBsJktw7ZmpDoY0Dv+m6dnQLvESNdF/xnegZx2CZ2rYYk2Da7w2V8bDTg==\n-----END PUBLIC KEY-----\n",
+  "purpose": "license-res",
+  "payload": {
+    "key": "FF2-ABCDEF1234567890-1234567890ABCDEF",
+    "hwid": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1",
+    "app": "demo",
+    "exp": 4102444800000,
+    "iat": 1765000000000,
+    "ttlHours": 168,
+    "v": 2
+  },
+  "signature": "MEYCIQDFWmHlyHX3mJ18fWtFjnxz/1CQmnJvKQtnunh5/P0x2wIhAJ4i4X4O8xebpftfiw0yMN3FD70YBYFnRLwjOScXem0D",
+  "canonical": "{\"app\":\"demo\",\"exp\":4102444800000,\"hwid\":\"b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1\",\"iat\":1765000000000,\"key\":\"FF2-ABCDEF1234567890-1234567890ABCDEF\",\"ttlHours\":168,\"v\":2}"
+}
