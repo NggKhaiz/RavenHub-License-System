@@ -8,7 +8,7 @@ import { openDb, migrate } from './db/index.js';
 import { createAuditService } from './services/audit.js';
 import { createLicenseService } from './services/license.js';
 import { createRateLimiter, ipOf } from './services/ratelimit.js';
-import { securityHeaders, errorHandler, notFound } from './middleware/index.js';
+import { securityHeaders, errorHandler, notFound, captureRaw } from './middleware/index.js';
 import { authRoutes } from './routes/auth.js';
 import { validateRoutes } from './routes/validate.js';
 import { adminRoutes } from './routes/admin.js';
@@ -16,6 +16,7 @@ import { buildRoutes } from './routes/builds.js';
 import { crmRoutes } from './routes/crm.js';
 import { federationRoutes } from './routes/federation.js';
 import { backupRoutes } from './routes/backup.js';
+import { davRoutes } from './routes/dav.js';
 import { createBuildService } from './services/builds.js';
 import { createFedSync } from './services/fedsync.js';
 import { requireJWT } from './middleware/index.js';
@@ -66,7 +67,7 @@ export async function createApp(config) {
     next();
   });
 
-  app.use(express.json({ limit: config.limits.jsonBodyBytes }));
+  app.use(express.json({ limit: config.limits.jsonBodyBytes, verify: captureRaw }));
   app.use(express.urlencoded({ extended: false, limit: '8kb' }));
 
   // health (public, minimal — no internals)
@@ -92,6 +93,7 @@ export async function createApp(config) {
   app.use('/api', adminRoutes({ config, license, audit, rateAdmin, db }));
   // backup/restore — free-plan survival (JWT + rate budget, own router)
   app.use('/api', backupRoutes({ config, db, audit, rateAdmin }));
+  app.use('/api', davRoutes({ config, db, audit, rateAdmin }));
 
   // static panel (self-hosted, CSP set by securityHeaders)
   const panelDir = path.join(config.root, 'panel');
