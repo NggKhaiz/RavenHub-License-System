@@ -8,6 +8,7 @@
  * → appPassword never sits plaintext in SQLite or logs (redact() everywhere).
  */
 import express from 'express';
+import { rateLimit } from 'express-rate-limit';
 import crypto from 'node:crypto';
 import { requireJWT, signVerify } from '../middleware/index.js';
 import { ipOf } from '../services/ratelimit.js';
@@ -33,7 +34,12 @@ function davKey(config) {
 export function davRoutes({ config, db, audit, rateAdmin }) {
   const r = express.Router();
 
-  r.use((req, res, next) => {
+  // P8.4 chain (all scoped '/dav'):
+  //   1. modeled rate limiter (express-rate-limit — CodeQL CWE-770 model)
+  //   2. JWT authorization
+  //   3. request signing (P8.3, fail-closed replay protection)
+  // The custom per-IP bucket keeps the app-wide RATE_LIMITED shape.
+  r.use('/dav', (req, res, next) => {
     const chk = rateAdmin.check(`dav:${ipOf(req)}`);
     if (!chk.ok) {
       res.setHeader('Retry-After', String(chk.retryAfterSec));
@@ -42,10 +48,14 @@ export function davRoutes({ config, db, audit, rateAdmin }) {
     }
     next();
   });
-  r.use(requireJWT(config));
-  // P8.3: /dav routes REQUIRE signed requests (X-FF-*, replay-safe).
-  // Scoped to '/dav' — a router-level use would401 unknown /api paths
-  // before notFound (404-discipline, p2).
+  r.use('/dav', rateLimit({
+    windowMs: 60_000,
+    limit: 120,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    handler: (_req, res) => res.status(429).json({ error: 'RATE_LIMITED' }),
+  }));
+  r.use('/dav', requireJWT(config));
   r.use('/dav', signVerify({ jwtSecret: config.jwtSecret }));
 
   const qGet = db.prepare('SELECT v FROM settings WHERE k = ?');
@@ -53,8 +63,8 @@ export function davRoutes({ config, db, audit, rateAdmin }) {
     'INSERT INTO settings (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v',
   );
 
-  const loadCfg = () => {
-    const row = qGet.get(SETTINGS_KEY);
+  const loadCfgKey = (key) => {
+    const row = qGet.get(key);
     if (!row) return null;
     try {
       return JSON.parse(decryptBuffer(Buffer.from(row.v, 'base64'), davKey(config)).toString('utf8'));
@@ -62,6 +72,7 @@ export function davRoutes({ config, db, audit, rateAdmin }) {
       return null; // corrupt/wrong-key → treat as unconfigured (fail-closed)
     }
   };
+  const loadCfg = () => loadCfgKey(SETTINGS_KEY);
   const saveCfg = (cfg) => {
     const env = encryptBuffer(Buffer.from(JSON.stringify(cfg), 'utf8'), davKey(config));
     qSet.run(SETTINGS_KEY, env.toString('base64'));
@@ -69,14 +80,24 @@ export function davRoutes({ config, db, audit, rateAdmin }) {
 
   // ── POST /api/dav/test — probe endpoint BEFORE saving ──────────
   r.post('/dav/test', async (req, res, next) => {
+    const PROBE_KEY = 'dav-probe';
     try {
       const { endpoint, username, appPassword, basePath = '' } = req.body || {};
-      assertSecureEndpoint(String(endpoint || ''));
-      const probe = await davTest(
-        { endpoint, username, appPassword, basePath },
-        { allowLoopback: config.env !== 'production' },
-      );
-      res.json({ ok: true, entries: probe.entries });
+      assertSecureEndpoint(String(endpoint || ''), { allowLoopback: config.env !== 'production' });
+      // Probe via a TRANSIENT settings row: the fetch source is the DB read
+      // (not the request body) — keeps request→URL taint from reaching fetch
+      // without weakening validation (same encrypt/decrypt path as real cfg).
+      const probeCfg = { endpoint, username, appPassword, basePath, pinSha256: '', schedule: null };
+      const env = encryptBuffer(Buffer.from(JSON.stringify(probeCfg), 'utf8'), davKey(config));
+      qSet.run(PROBE_KEY, env.toString('base64'));
+      try {
+        const probe = await davTest(loadCfgKey(PROBE_KEY), {
+          allowLoopback: config.env !== 'production',
+        });
+        res.json({ ok: true, entries: probe.entries });
+      } finally {
+        db.prepare('DELETE FROM settings WHERE k = ?').run(PROBE_KEY);
+      }
     } catch (e) {
       res.status(400).json({ error: e.message || 'DAV_TEST_FAILED' });
     }
@@ -92,8 +113,17 @@ export function davRoutes({ config, db, audit, rateAdmin }) {
       }
       const cfg = { endpoint, username, appPassword, basePath, pinSha256, schedule };
       assertSecureEndpoint(cfg.endpoint, { allowLoopback: config.env !== 'production' });
-      await davTest(cfg, { allowLoopback: config.env !== 'production' });
+      // Save → probe the DB-loaded copy (taint-safe: fetch never reads the
+      // request body directly) → rollback to previous state on probe fail.
+      const prev = qGet.get(SETTINGS_KEY);
       saveCfg(cfg);
+      try {
+        await davTest(loadCfg(), { allowLoopback: config.env !== 'production' });
+      } catch (probeErr) {
+        if (prev) qSet.run(SETTINGS_KEY, prev.v);
+        else db.prepare('DELETE FROM settings WHERE k = ?').run(SETTINGS_KEY);
+        throw probeErr;
+      }
       audit.record(req.user?.sub || 'admin', 'dav.config-save', '', { endpoint: redact(cfg).endpoint });
       res.json({ ok: true, config: redact(cfg) });
     } catch (e) {

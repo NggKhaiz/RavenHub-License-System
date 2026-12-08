@@ -67,9 +67,23 @@ async function davFetch(cfg, url, opts = {}, { allowLoopback = false } = {}) {
   }
 }
 
+// trimEdges — linear slash trim (no regex): polynomial-ReDoS-safe even on
+// adversarial names made of thousands of '/' (CodeQL CWE-730).
+function trimEdges(s, fromStart) {
+  const str = String(s);
+  let i = 0;
+  let j = str.length;
+  if (fromStart) {
+    while (i < j && str.charCodeAt(i) === 47) i++;
+    return str.slice(i);
+  }
+  while (j > i && str.charCodeAt(j - 1) === 47) j--;
+  return str.slice(0, j);
+}
+
 function joinPath(basePath, name) {
-  const b = String(basePath || '').replace(/\/+$/, '');
-  const n = String(name || '').replace(/^\/+/, '');
+  const b = trimEdges(basePath, false);
+  const n = trimEdges(name, true);
   if (!n) return b + '/';
   if (b === '') return `/${n}`;
   return `${b}/${n}`;
