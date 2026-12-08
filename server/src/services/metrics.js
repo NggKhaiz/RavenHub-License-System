@@ -23,3 +23,14 @@ export function platformMetrics(db, config) {
     federation: { nodes: fed.n || 0, lastSeen: fed.last || null },
   };
 }
+
+/**
+ * P8.8 / I6 — structured operation log. One JSON line per event, no external
+ * service (free-tier): {"ts":…,"evt":"…","dur_ms":…, …}. Greppable, shippable
+ * anywhere later; stdout only.
+ */
+export function logOp(evt, durMs, extra = {}) {
+  try {
+    process.stdout.write(JSON.stringify({ ts: Date.now(), evt, dur_ms: Math.round(durMs), ...extra }) + '\n');
+  } catch { /* logging must never break a request */ }
+}

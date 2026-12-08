@@ -5,6 +5,7 @@
 import express from 'express';
 import { PROTOCOL_VERSION } from '../../../packages/core/src/index.js';
 import { ipOf, createRateLimiter } from '../services/ratelimit.js';
+import { logOp } from '../services/metrics.js';
 
 export function validateRoutes({ config, license, rateValidate }) {
   const r = express.Router();
@@ -54,6 +55,10 @@ export function validateRoutes({ config, license, rateValidate }) {
 
   // simple plaintext fallback (SDK/legacy — still fully signed + prechecked)
   const simpleValidate = (req, res, next) => {
+    const t0 = process.hrtime.bigint();
+    res.on('finish', () => logOp('validate', Number(process.hrtime.bigint() - t0) / 1e6, {
+      status: res.statusCode, slug: String(req.body?.slug || '').slice(0, 32),
+    }));
     try {
       const { slug, key, hwid } = req.body || {};
       res.json(license.simpleValidate({ slug, key, hwid }));
@@ -64,6 +69,10 @@ export function validateRoutes({ config, license, rateValidate }) {
 
   // P8.7 / H2 — keyless activation (device-bound grant; policy per app)
   r.post('/v1/keyless', budget, express.json({ limit: config.limits.jsonBodyBytes }), (req, res, next) => {
+    const t0 = process.hrtime.bigint();
+    res.on('finish', () => logOp('keyless', Number(process.hrtime.bigint() - t0) / 1e6, {
+      status: res.statusCode, slug: String(req.body?.slug || '').slice(0, 32),
+    }));
     try {
       const { slug, hwid } = req.body || {};
       res.json(license.keylessActivate({ slug, hwid }));
