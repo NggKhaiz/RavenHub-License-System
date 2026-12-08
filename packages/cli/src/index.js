@@ -1,24 +1,33 @@
 #!/usr/bin/env node
 /**
  * FOXFORGE CLI — `foxforge`
- * Basic nhưng chuyên nghiệp: login · status · keys · protect · build · doctor · tui
+ * login · status · keys · activate · protect · build · doctor · tui · keyless
+ * P8.1: animated key-request flow + keyless offline mode.
  */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
+import { createHmac, randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
-const VERSION = '0.1.0 (FF1)';
+import { tty, style as st, hex, PALETTE, box, visibleLen, statusRow } from './tui/render.js';
+import { Anim, runFrameLoop, spinners, spinnerFrame, delay } from './tui/anim.js';
+import { banner, activatePanel, shakeFrames, successBanner } from './tui/banner.js';
+
+const VERSION = '8.0.0 (FF1)';
 const HOME = path.join(os.homedir(), '.foxforge');
 const CREDS = path.join(HOME, 'creds.json');
+const HWID_SALT = path.join(HOME, 'hwid-salt');
 const CONFIG = 'foxforge.json';
+/** v1 (8-hex chk) + v2 (16-hex chk) — local format gate before any network. */
+const KEY_RE = /^([A-Z][A-Z0-9_-]{0,31})-([0-9A-F]{16})-([0-9A-F]{8}|[0-9A-F]{16})$/;
 
 /* ── output ── */
-const useColor = process.stdout.isTTY && !process.env.NO_COLOR;
+const useColor = tty.color;
 const c = (code, s) => (useColor ? `\x1b[${code}m${s}\x1b[0m` : String(s));
 const dim = (s) => c('2', s), bold = (s) => c('1', s), green = (s) => c('32', s),
-  red = (s) => c('31', s), yellow = (s) => c('33', s), peach = (s) => c('38;5;215', s);
+  red = (s) => c('31', s), yellow = (s) => c('33', s), peach = (s) => hex(PALETTE.peach, s);
 const out = (...a) => console.log(...a);
 const ok = (s) => out(green('  ✓'), s);
 const bad = (s) => out(red('  ✗'), s);
@@ -40,6 +49,37 @@ function loadProjectConfig() {
   if (!cfg) fail(`no ${CONFIG} found — run: foxforge init`);
   return cfg;
 }
+
+/* ── keyless mode (P8.1 / H1) ── */
+const isKeyless = () => !loadCreds();
+function modeBadge() {
+  return isKeyless()
+    ? st.mauve('keyless') + dim(' · local-only')
+    : st.green('online') + dim(` · ${loadCreds().username}`);
+}
+
+/**
+ * localHwid() — stable 64-hex device id from machine components + a
+ * machine-local salt (created once, mode 0600, never leaves the device).
+ * Privacy: only the HMAC ever leaves — raw components stay local.
+ */
+function localHwid() {
+  let salt = readJson(HWID_SALT)?.salt;
+  if (!salt) {
+    salt = randomBytes(32).toString('hex');
+    writeJson(HWID_SALT, { salt });
+  }
+  const material = [
+    `host=${os.hostname()}`,
+    `plat=${os.platform()}`,
+    `arch=${os.arch()}`,
+    `cpus=${os.cpus().length}`,
+  ].join('|');
+  return createHmac('sha256', salt).update(`FF1|hwid-cli|${material}`).digest('hex');
+}
+
+/** bundle-config cache — online fetch persists; keyless reuses (P8.1). */
+function bundleCachePath(slug) { return path.join(HOME, `bundle-${slug}.json`); }
 
 /* ── api client ── */
 async function api(method, urlPath, body, retry = true) {
@@ -146,6 +186,197 @@ async function cmdStatus() {
     const line = rows.map(([k, v]) => `${dim(k)} ${bold(v ?? 0)}`).join('   ');
     out(`  ${line}\n`);
   } catch { /* stats optional */ }
+}
+
+
+/**
+ * cmdActivate — THE key-request flow (P8.1 / G4).
+ * Local format gate -> hwid bind -> POST /v1/validate (public) -> animated
+ * success/error. TTY gets the full panel; non-TTY = line prompts (CI-safe).
+ */
+async function cmdActivate(args) {
+  const flag = (name, def = undefined) => {
+    const eq = args.find((x) => x.startsWith(`--${name}=`));
+    if (eq) return eq.slice(name.length + 3);
+    const i = args.indexOf(`--${name}`);
+    if (i !== -1 && args[i + 1] && !args[i + 1].startsWith('--')) return args[i + 1];
+    return def;
+  };
+  const server = flag('server') || process.env.FOXFORGE_SERVER || loadCreds()?.server || 'http://127.0.0.1:8080';
+  const slug = flag('app') || readJson(path.resolve(CONFIG))?.app;
+  if (!slug) fail('missing app slug — pass --app=<slug> or set "app" in foxforge.json');
+  const hwid = localHwid();
+
+  const submit = async (key) => {
+    const k = key.trim().replace(/\s+/g, '');
+    if (!KEY_RE.test(k)) return { error: 'FORMAT', msg: 'key format invalid (FF2-...-...)' };
+    try {
+      const r = await fetch(`${server}/v1/validate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ slug, key: k, hwid }),
+        signal: AbortSignal.timeout(8000),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || d.valid !== true) {
+        return { error: d.error || `HTTP ${r.status}`, msg: mapValidateError(d.error || `HTTP ${r.status}`) };
+      }
+      const recs = readJson(path.join(HOME, 'activated.json')) || [];
+      const rec = { slug, key: k.slice(0, 12) + '...', hwid, exp: d.payload?.exp, at: Date.now() };
+      const next = [rec, ...recs.filter((x) => !(x.slug === rec.slug && x.key === rec.key))].slice(0, 20);
+      writeJson(path.join(HOME, 'activated.json'), next);
+      return { ok: true, exp: d.payload?.exp, ttlHours: d.payload?.ttlHours };
+    } catch (e) {
+      const code = e.cause?.code || e.name;
+      return { error: code, msg: `network: ${code} (${server})` };
+    }
+  };
+
+  const given = args.filter((a) => !a.startsWith('--'))[0];
+
+  // non-TTY or pre-supplied key: line flow (CI-safe)
+  if (!process.stdout.isTTY || given) {
+    const key = given || (await prompt('  license key: '));
+    if (key === 'k' || key === 'K') return cmdKeyless();
+    const r = await submit(key);
+    if (r.error) fail(`activate failed: ${r.msg || r.error}`);
+    ok(`activated ${bold(slug)} ${dim(`- ttl ${r.ttlHours}h`)}`);
+    return;
+  }
+
+  // TTY: animated panel (G4 state machine)
+  out('');
+  out(banner({ version: VERSION }));
+  out('');
+
+  const stdin = process.stdin;
+  stdin.setRawMode(true);
+  stdin.resume();
+  stdin.setEncoding('utf8');
+  process.stdout.write('\x1b[?25l');
+
+  let phase = 'idle';
+  let keyBuf = '';
+  let message = '';
+  let result = null;
+  let shake = null;
+  let running = true;
+  let validating = false;
+  let spinnerTick = 0;
+  let spinnerText = '';
+
+  const render = () => {
+    process.stdout.write('\x1b[2J\x1b[H');
+    process.stdout.write(activatePanel({ phase, key: keyBuf, message, result }) + '\n');
+    if (shake) process.stdout.write(`  ${st.red(shake.frameAt(Date.now()))}\n`);
+    if (phase === 'validating') process.stdout.write(`\n  ${spinnerText}\n`);
+  };
+
+  const finish = () => {
+    running = false;
+    try { stdin.setRawMode(false); } catch { /* closed */ }
+    stdin.pause();
+    process.stdout.write('\x1b[?25h');
+  };
+
+  const doSubmit = async () => {
+    if (validating || !keyBuf.trim()) return;
+    validating = true;
+    phase = 'validating';
+    message = 'verifying signature...';
+    render();
+    const spin = runFrameLoop((_now, meta) => {
+      if (!meta.motion) { spinnerText = `  ${spinners.dots[0]}  ${message}`; return false; }
+      spinnerTick += 1;
+      spinnerText = `  ${spinnerFrame('dots', spinnerTick)}  ${message}`;
+      render();
+    }, { fps: 20 });
+    const r = await submit(keyBuf);
+    spin.stop();
+    validating = false;
+    if (r.ok) {
+      phase = 'bound';
+      result = { expires: r.exp ? new Date(r.exp).toLocaleDateString() : 'never' };
+      message = `${bold(slug)} activated`;
+      render();
+      out('');
+      out(successBanner([
+        `${st.green('device bound')} ${dim('-')} ${dim(`hwid ${hwid.slice(0, 8)}...`)}`,
+        r.exp ? dim(`expires ${new Date(r.exp).toLocaleString()}`) : dim('perpetual license'),
+        '',
+        dim('  press any key to continue'),
+      ].join('\n')));
+      stdin.once('data', () => finish());
+      return;
+    }
+    phase = 'error';
+    message = r.msg || r.error;
+    shake = shakeFrames(message);
+    render();
+    setTimeout(() => {
+      shake = null;
+      if (running) { phase = 'typing'; render(); }
+    }, 350);
+  };
+
+  const onKey = async (k) => {
+    if (!running || validating) return;
+    const code = k.length === 1 ? k.charCodeAt(0) : -1;
+    if (code === 3 || k === 'q' || k === 'Q') { finish(); return; } // Ctrl-C / quit
+    if (phase === 'bound') { finish(); return; }
+    if (k === 'k' || k === 'K') { finish(); return cmdKeyless(); }
+    if (k === '\r' || k === '\n') return doSubmit();
+    if (code === 127 || code === 8) { // backspace
+      keyBuf = keyBuf.slice(0, -1);
+      phase = keyBuf ? 'typing' : 'idle';
+      render();
+      return;
+    }
+    if (code === 27) { finish(); return; } // ESC
+    if (k.length === 1 && code >= 32) {
+      keyBuf += k;
+      phase = 'typing';
+      render();
+    }
+  };
+  stdin.on('data', onKey);
+  render();
+
+  await new Promise((resolve) => {
+    const iv = setInterval(() => { if (!running) { clearInterval(iv); resolve(); } }, 60);
+  });
+  stdin.off('data', onKey);
+  out(dim('  bye - forge on'));
+}
+
+function mapValidateError(code) {
+  const m = {
+    FORMAT: 'key format invalid',
+    INVALID_FORMAT: 'key format invalid',
+    HMAC_CHECK_FAILED: 'checksum failed - wrong key or app',
+    INVALID_KEY: 'unknown key',
+    LICENSE_REVOKED: 'license revoked',
+    LICENSE_SUSPENDED: 'license suspended',
+    EXPIRED: 'license expired',
+    DEVICE_LIMIT: 'device limit reached',
+    RATE_LIMITED: 'rate limited - wait a moment',
+    INVALID_APP: 'unknown app',
+  };
+  return m[code] || `rejected: ${code}`;
+}
+
+/** cmdKeyless - H1: local mode without account (banner + marker file). */
+async function cmdKeyless() {
+  writeJson(path.join(HOME, 'keyless'), { at: Date.now(), v: 1 }, 0o600);
+  out('');
+  out(box('KEYLESS MODE', [
+    '',
+    `  ${st.green('v')} local features unlocked: ${st.bold('protect - build - doctor - tui')}`,
+    `  ${st.dim('.')} no account, no telemetry - builds never call home`,
+    `  ${st.dim('.')} online features need: ${st.mauve('foxforge login')}`,
+    '',
+  ], { accent: PALETTE.mauve }));
+  out('');
 }
 
 async function cmdKeys(args) {
@@ -298,8 +529,12 @@ async function cmdDoctor() {
     const exists = fs.existsSync(path.join(root, 'node_modules', dep));
     exists ? ok(`dep ${dep}`) : bad(`dep ${dep} missing — npm install`);
   }
+  // mode (P8.1 keyless)
+  info(`mode ${modeBadge()}`);
   // creds
-  loadCreds() ? ok(`creds ${dim(CREDS)}`) : bad('not logged in (foxforge login)');
+  if (loadCreds()) ok(`creds ${dim(CREDS)}`);
+  else if (fs.existsSync(path.join(HOME, 'keyless'))) ok('keyless marker present (local mode)');
+  else bad('not logged in (foxforge login | foxforge keyless)');
   // server
   try {
     const creds = loadCreds();
@@ -463,6 +698,8 @@ const HELP = `
     login                    authenticate (--server=, --user=, --pass=, --totp=)
     logout                   clear stored credentials
     status                   whoami + live stats
+    activate [KEY]           animated key request (--app= --server=)
+    keyless                  unlock local-only mode (no account)
     keys [list|gen|revoke|   manage keys
          status|reset]
     protect <entry>          build protected artifact (--app= --out= --profile=)
@@ -482,6 +719,8 @@ async function main() {
     if (cmd === 'login') return await cmdLogin(args.slice(1));
     if (cmd === 'logout') return await cmdLogout();
     if (cmd === 'status') return await cmdStatus();
+    if (cmd === 'activate') return await cmdActivate(args.slice(1));
+    if (cmd === 'keyless') return await cmdKeyless();
     if (cmd === 'keys') return await cmdKeys(args.slice(1));
     if (cmd === 'protect') return await cmdProtect(args.slice(1));
     if (cmd === 'build') return await cmdBuild(args.slice(1));
