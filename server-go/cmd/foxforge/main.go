@@ -18,11 +18,44 @@ import (
 	"github.com/NggKhaiz/RavenHub-License-System/server-go/internal/httpapi"
 )
 
+// version — injected at release builds via -ldflags "-X main.version=…".
+var version = "dev"
+
 func main() {
+	// P8.5: smoke-safe subcommands (build gate runs these; exit 0 required)
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "--version", "-v", "version":
+			fmt.Printf("foxforge %s · %s/%s · %s\n", version, runtime.GOOS, runtime.GOARCH, runtime.Version())
+			return
+		case "doctor":
+			os.Exit(doctor())
+		}
+	}
 	if err := run(); err != nil {
 		fmt.Fprintf(os.Stderr, "[foxforge] FATAL: %v\n", err)
 		os.Exit(1)
 	}
+}
+
+// doctor — environment scan (P8.5/F3): informational, exit 0 unless the
+// runtime itself is broken (unwritable temp = the one hard fail).
+func doctor() int {
+	fmt.Printf("foxforge doctor %s\n", version)
+	fmt.Printf("  os/arch    %s/%s\n", runtime.GOOS, runtime.GOARCH)
+	fmt.Printf("  go        %s\n", runtime.Version())
+	fmt.Printf("  cpus      %d\n", runtime.NumCPU())
+	fmt.Printf("  tmp       %s\n", os.TempDir())
+	f, err := os.CreateTemp(os.TempDir(), ".ffdoc-*")
+	if err != nil {
+		fmt.Printf("  tmp write  FAIL: %v\n", err)
+		return 1
+	}
+	f.Close()
+	os.Remove(f.Name())
+	fmt.Println("  tmp write  ok")
+	fmt.Println("  status     healthy")
+	return 0
 }
 
 func run() error {

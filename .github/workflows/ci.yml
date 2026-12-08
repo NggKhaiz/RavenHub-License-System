@@ -258,3 +258,67 @@ jobs:
             exit 1
           }
           tail -20 /tmp/test.log
+
+  # P8.5 / F2 — "built binary MUST run": native build + RUN on every OS/arch.
+  # A target that compiles but cannot execute fails here (exit 0 required).
+  release-smoke:
+    name: release-smoke (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+      - name: build native target
+        shell: bash
+        working-directory: server-go
+        run: |
+          VERSION=$(node -p "require('../package.json').version" 2>/dev/null || echo dev)
+          EXT=""
+          case "${{ matrix.os }}" in windows*) EXT=".exe";; esac
+          OUT="../dist/foxforge-smoke-${{ matrix.os }}${EXT}"
+          mkdir -p ../dist
+          CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o "$OUT" ./cmd/foxforge
+          echo "BIN=$OUT" >> "$GITHUB_ENV"
+      - name: RUN IT (--version + doctor must exit 0)
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$BIN" --version
+          "$BIN" doctor
+          echo "::notice title=smoke::${{ matrix.os }} binary runs"
+      - name: cross-compile sibling arch (compile-only)
+        shell: bash
+        working-directory: server-go
+        run: |
+          set -euo pipefail
+          case "${{ matrix.os }}" in
+            ubuntu*)      GOARCHES="arm64"; GOOS_T=linux ;;
+            macos*)       GOARCHES="amd64 arm64"; GOOS_T=darwin ;;
+            windows*)     GOARCHES="amd64"; GOOS_T=windows ;;
+          esac
+          for a in $GOARCHES; do
+            EXT=""; [ "$GOOS_T" = windows ] && EXT=".exe"
+            GOOS=$GOOS_T GOARCH=$a CGO_ENABLED=0 go build -trimpath -o "/tmp/x-$GOOS_T-$a$EXT" ./cmd/foxforge
+            echo "::notice title=cross::${GOOS_T}/${a} compiles"
+          done
+
+  # P8.6 / A — Swift SDK: canonical parity + offline ECDSA verify + tamper
+  # gates. Fixture is produced by packages/core (cross-language contract).
+  ios:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v7
+      - name: swift test (RavenHubCore)
+        working-directory: ios/RavenHubCore
+        run: |
+          swift test 2>&1 | tee /tmp/swift.log || {
+            grep -E "error:|failed|XCTAssert" /tmp/swift.log | head -40 | while IFS= read -r l; do echo "::error title=swift::$l"; done
+            exit 1
+          }
+          grep -E "Executed [0-9]+ tests" /tmp/swift.log | tail -1

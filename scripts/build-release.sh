@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# P8.5 / F — cross-build every release target + SHA256SUMS.
+# Fail-closed: missing toolchain or a broken target aborts (no partial manifest).
+# Runnability is asserted separately by the CI release-smoke matrix (native run).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+VERSION=$(node -p "require('./package.json').version" 2>/dev/null || echo dev)
+OUTDIR=dist
+mkdir -p "$OUTDIR"
+: > "$OUTDIR/SHA256SUMS"
+
+TARGETS=(
+  linux-amd64
+  linux-arm64
+  darwin-amd64
+  darwin-arm64
+  windows-amd64
+)
+
+command -v go >/dev/null || { echo "::error title=build-release::go toolchain missing"; exit 1; }
+
+for t in "${TARGETS[@]}"; do
+  os=${t%%-*}
+  arch=${t##*-}
+  ext=""
+  [ "$os" = "windows" ] && ext=".exe"
+  out="$OUTDIR/foxforge-${VERSION}-${t}${ext}"
+  echo "::notice title=build::${t} → ${out}"
+  GOOS=$os GOARCH=$arch CGO_ENABLED=0 go build \
+    -trimpath \
+    -ldflags "-s -w -X main.version=${VERSION}" \
+    -o "$out" ./server-go/cmd/foxforge
+  # every artifact must at least be a non-empty executable file
+  [ -s "$out" ] || { echo "::error title=build-release::empty artifact ${out}"; exit 1; }
+  if command -v sha256sum >/dev/null; then
+    sha256sum "$out" >> "$OUTDIR/SHA256SUMS"
+  else
+    shasum -a 256 "$out" >> "$OUTDIR/SHA256SUMS"
+  fi
+done
+
+echo "::notice title=build-release::$(wc -l < "$OUTDIR/SHA256SUMS") targets built"
+cat "$OUTDIR/SHA256SUMS"
