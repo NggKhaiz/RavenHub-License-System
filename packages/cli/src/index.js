@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { tty, style as st, hex, PALETTE, box, visibleLen, statusRow } from './tui/render.js';
 import { Anim, runFrameLoop, spinners, spinnerFrame, delay } from './tui/anim.js';
 import { banner, activatePanel, shakeFrames, successBanner } from './tui/banner.js';
+import { signHeaders } from './sign.js';
 
 const VERSION = '8.0.0 (FF1)';
 const HOME = path.join(os.homedir(), '.foxforge');
@@ -85,11 +86,12 @@ function bundleCachePath(slug) { return path.join(HOME, `bundle-${slug}.json`); 
 async function api(method, urlPath, body, retry = true) {
   const creds = loadCreds();
   if (!creds) fail('not logged in — run: foxforge login');
-  let res = await fetch(creds.server + urlPath, {
-    method,
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${creds.token}` },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  const payload = body === undefined ? undefined : JSON.stringify(body);
+  const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${creds.token}` };
+  if (creds.signSecret) {
+    Object.assign(headers, signHeaders(creds.signSecret, method, urlPath, payload ?? ''));
+  }
+  let res = await fetch(creds.server + urlPath, { method, headers, body: payload });
   let data = null;
   try { data = await res.json(); } catch { /* empty */ }
   if (res.status === 401 && retry && creds.refresh) {
@@ -98,7 +100,7 @@ async function api(method, urlPath, body, retry = true) {
     });
     if (r.ok) {
       const nd = await r.json();
-      saveCreds({ ...creds, token: nd.token, refresh: nd.refresh });
+      saveCreds({ ...creds, token: nd.token, refresh: nd.refresh, signSecret: nd.signSecret || creds.signSecret });
       return api(method, urlPath, body, false);
     }
   }
