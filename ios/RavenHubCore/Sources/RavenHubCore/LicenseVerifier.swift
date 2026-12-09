@@ -99,6 +99,21 @@ public enum RavenHub {
         return out
     }
 
+    /// SPKI DER from either a PEM block or raw base64 (both appear in the
+    /// wild: fixtures PEM, `/v1/license-key` raw b64 — accept both).
+    static func decodeSPKI(_ s: String) -> Data? {
+        if s.contains("BEGIN PUBLIC KEY") {
+            let b64 = s
+                .replacingOccurrences(of: "-----BEGIN PUBLIC KEY-----", with: "")
+                .replacingOccurrences(of: "-----END PUBLIC KEY-----", with: "")
+                .replacingOccurrences(of: "\n", with: "")
+                .replacingOccurrences(of: "\r", with: "")
+                .replacingOccurrences(of: " ", with: "")
+            return Data(base64Encoded: b64)
+        }
+        return Data(base64Encoded: s)
+    }
+
     // MARK: - Signature verification
 
     /// Verify a server license response OFFLINE.
@@ -130,8 +145,8 @@ public enum RavenHub {
         }
         let domain = "FF1|\(purpose)|\(canon)"
 
-        // key: raw P-256 from base64 SPKI (X9.63 / SubjectPublicKeyInfo)
-        guard let pubData = Data(base64Encoded: response.pub),
+        // key: P-256 from SPKI — fixtures/servers may ship PEM or raw base64
+        guard let pubData = decodeSPKI(response.pub),
               let publicKey = try? P256.Signing.PublicKey(derRepresentation: pubData) else {
             throw LicenseError.malformedPayload
         }

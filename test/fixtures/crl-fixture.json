@@ -1,0 +1,28 @@
+{
+  "comment": "Shared CRL fixture — signed by packages/core, verified by Node, Go (server-go/internal/ffkey), and Swift (RavenHubCore). Regenerate: node scripts/gen-crl-fixture.mjs",
+  "purpose": "crl",
+  "pub": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAESAnHF+cZWTIoRXUj/mMbSVu8kp7T\nykCFdth0mIWdUCryfAYXdWoKuGeB/qDPT09GxCDRBUQKkgFM0i0AQyVHDg==\n-----END PUBLIC KEY-----\n",
+  "digest": "1122334455667788:compromised:1795999700,c4d9f0a1b2e34567:revoked:1795999400,ffeeddccbbaa9988:expired:1795999940",
+  "rev": {
+    "seq": 42,
+    "iat": 1796000000,
+    "entries": [
+      {
+        "kh": "1122334455667788",
+        "reason": "compromised",
+        "at": 1795999700
+      },
+      {
+        "kh": "c4d9f0a1b2e34567",
+        "reason": "revoked",
+        "at": 1795999400
+      },
+      {
+        "kh": "ffeeddccbbaa9988",
+        "reason": "expired",
+        "at": 1795999940
+      }
+    ],
+    "sig": "MEUCID9gceHofMHog8j9p1I5UmNf1oUms1Ys/fVEHXg43wRSAiEA21eplNcFOgLTyvrR+31pZZjQwSumvJcdc7uOLKy5Zo4="
+  }
+}
