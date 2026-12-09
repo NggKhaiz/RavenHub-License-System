@@ -142,9 +142,12 @@ final class LicenseTests: XCTestCase {
     func testTamperedSignatureRejected() throws {
         let (raw, _, signature, _) = try loadFixture()
         var tampered = signature
-        // flip one base64 character (keep length) → DER parse or verify fails
-        let idx = tampered.index(tampered.startIndex, offsetBy: 4)
-        tampered[idx] = (tampered[idx] == "A") ? "B" : "A"
+        // flip one base64 character (keep length) → DER parse or verify fails.
+        // Array round-trip: String's index subscript is read-only in some
+        // compiler contexts ("cannot assign through subscript").
+        var chars = Array(tampered)
+        chars[4] = (chars[4] == "A") ? "B" : "A"
+        tampered = String(chars)
         let resp = try response(from: raw) { obj in
             obj["signature"] = tampered
         }
