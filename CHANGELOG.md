@@ -5,7 +5,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/) ·
 versioning: [Semantic Versioning](https://semver.org/lang/vi/).
 Mỗi entry fix gắn `BUG-XXX` (bảng chi tiết: [`docs/BUGS-LOG.md`](docs/BUGS-LOG.md)).
 
-## [Unreleased]
+## [1.0.0] - 2026-12-09
+
+Bản production đầu tiên — license server FF1 hoàn chỉnh,0đ infrastructure
+(Render free + GitHub Pages + GitHub Actions).
 
 ### Added
 
@@ -29,11 +32,12 @@ Mỗi entry fix gắn `BUG-XXX` (bảng chi tiết: [`docs/BUGS-LOG.md`](docs/BU
   `..` traversal · artifact dist dir (js/go/rust) → zip in-memory `<id>.zip`
   (`services/zip.js`, zero-dep deflate) thay vì `EISDIR`500 — contract
   Node/Go giống nhau, regression test RED→GREEN cả2.
-
-## [1.0.0] - 2026-12-02
-
-Bản production đầu tiên — license server FF1 hoàn chỉnh,0đ infrastructure
-(Render free + GitHub Pages + GitHub Actions).
+- **BUG-036..040 (P8/PR31)**: ios CI chạy suite **rỗng** xanh
+  (LicenseTests chưa từng tồn tại) → nay12+7 test thật + gate `Executed ≥8`
+  fail-closed · ios step nuốt exit code (`tee`) → PIPESTATUS + `::error`
+  annotation · Swift verify PEM pub (`decodeSPKI`) · CRL canonical `Int64 →
+  Int` · **hwid format gate TRƯỚC mọi DB query** (counting-DB test chứng minh
+ 0 query). Chi tiết: `docs/BUGS-LOG.md`.
 
 ### Added
 
