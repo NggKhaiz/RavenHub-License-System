@@ -75,10 +75,15 @@ public enum RavenCRL {
             return false
         }
 
+        // Canonical payload = {seq, iat, entries:[<kh>:<reason>:<at>, …]}
+        // — an ARRAY of entry strings (Node JSON.stringify / Go json.Marshal
+        // shape). entriesDigest (comma-joined) is the fixture's digest FIELD,
+        // NOT the payload value. seq/iat must be Int: Int64 does not match
+        // canonical()'s `case let n as Int` and would throw → false.
         let payload: [String: Any] = [
-            "seq": rev.seq,
-            "iat": rev.iat,
-            "entries": entriesDigest(rev.entries),
+            "seq": Int(rev.seq),
+            "iat": Int(rev.iat),
+            "entries": rev.entries.map { "\($0.kh):\($0.reason):\($0.at)" },
         ]
         guard let canon = try? RavenHub.canonical(payload) else { return false }
         let domain = "FF1|\(purpose)|\(canon)"
