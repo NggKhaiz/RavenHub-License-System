@@ -5,7 +5,6 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-VERSION=$(node -p "require('../package.json').version" 2>/dev/null || echo dev)
 OUTDIR=dist
 mkdir -p "$OUTDIR"
 : > "$OUTDIR/SHA256SUMS"
@@ -16,6 +15,9 @@ mkdir -p "$OUTDIR"
 # run to completion before the first tag (release.yml only fires on tags).
 cd server-go
 OUTDIR="../dist"
+# package.json is one level up FROM HERE (running it at the root with
+# '../package.json' escaped the repo and silently fell back to "dev")
+VERSION=$(node -p "require('../package.json').version" 2>/dev/null || echo dev)
 
 TARGETS=(
   linux-amd64
