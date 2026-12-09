@@ -45,14 +45,19 @@ jobs:
           "$BIN" --version
           "$BIN" doctor
 
+      - uses: docker/setup-qemu-action@v3
+        # binfmt must be registered BEFORE the arm64 smoke — without it the
+        # cross binary hits exec-format, the apt fallback exits 100, and the
+        # whole release dies (first tag attempt proved it). Same action the
+        # ci.yml release-smoke job uses.
       - name: Smoke — linux/arm64 must run under qemu (DoD #6)
         run: |
           set -euo pipefail
           ARM=$(ls dist/foxforge-*-linux-arm64)
           test -x "$ARM"
           if ! "$ARM" --version >/dev/null 2>&1; then
-            sudo apt-get update -qq
-            sudo apt-get install -y -qq qemu-user-static
+            echo "::error title=qemu::arm64 did not run — setup-qemu-action should have registered binfmt"
+            exit 1
           fi
           "$ARM" --version
           "$ARM" doctor
