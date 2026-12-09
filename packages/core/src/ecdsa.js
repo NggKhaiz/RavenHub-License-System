@@ -17,6 +17,7 @@ export const PURPOSES = Object.freeze({
   BUILD_JOB: 'build-job',         // build queue job results
   PERMIT: 'permit',               // compiler permit
   AUDIT: 'audit',                 // audit chain entries
+  CRL: 'crl',                     // signed revocation list (parity ffkey.PurposeCRL)
 });
 
 export const SIG_ALGO = 'ec';

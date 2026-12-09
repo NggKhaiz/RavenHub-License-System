@@ -358,4 +358,11 @@ jobs:
             grep -E "error:|failed|XCTAssert" /tmp/swift.log | head -40 | while IFS= read -r l; do echo "::error title=swift::$l"; done
             exit 1
           }
-          grep -E "Executed [0-9]+ tests" /tmp/swift.log | tail -1
+          # fail-closed: a green run MUST have actually executed the suite
+          # (a missing test target once made this job pass with 0 tests)
+          EXECUTED=$(grep -oE "Executed [0-9]+ tests" /tmp/swift.log | tail -1 | grep -oE "[0-9]+")
+          echo "::notice title=swift::executed ${EXECUTED:-0} tests"
+          if [ -z "$EXECUTED" ] || [ "$EXECUTED" -lt 8 ]; then
+            echo "::error title=swift::expected ≥8 executed tests, got ${EXECUTED:-0}"
+            exit 1
+          fi

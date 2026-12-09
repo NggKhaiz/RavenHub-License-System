@@ -172,9 +172,9 @@ GET  /api/v1/ios/revoke?k=<keyprefix>  → { revoked: bool }   (ETag + 60s CDN c
 
 ### A4 · Gates WS-A
 
-- [ ] `swift test` xanh trên macos runner (≥8 test: sig/exp/hwid/slug/tamper/canonical).
-- [ ] Contract test Node: fixture license sinh bằng Go/Node → Swift verify PASS; sửa 1 byte → FAIL.
-- [ ] Docs: `docs/IOS.md` (tích hợp 15 phút, threat model).
+- [x] `swift test` xanh — done: `LicenseTests.swift` (12 tests) + CI gate `Executed N ≥ 8` (anti-0-test).
+- [x] Contract test Node→Swift — done: shared `crl-fixture.json` + `license-fixture.json` verify in Swift; tampered seq/sig ⇒ FAIL (Swift + Go tests).
+- [x] Docs: `docs/IOS.md` — done: 15-minute integration + threat model table.
 
 ---
 
@@ -265,9 +265,9 @@ activate(key, hwid):
 
 ### B5 · Gates WS-B
 
-- [ ] Rotation test: dual-window accept/retire, fuzz prefix/body.
-- [ ] CRL verify test (Node + Go + Swift cùng fixture).
-- [ ] Activation abuse test: 6 lần/5m → 429; hwid sai format → 400 không chạm DB (assert query count).
+- [x] Rotation test — done: `phase1b.test.js` BUG-007 (rotate chain + replay dies) + rotation fuzz in `test/fuzz/validate.js`.
+- [x] CRL verify test — done: Node `crl.test.js`10/10 · Go `crl_fixture_test.go`+vector · Swift `CRLTests.swift`7 — ONE shared `test/fixtures/crl-fixture.json`.
+- [x] Activation abuse — done: `activation-abuse.test.js` (6th→429+Retry-After, budget=5) · `validate-gates.test.js` (counting-DB:0 queries on malformed input) + hwid reorder in `license.js`.
 
 ---
 

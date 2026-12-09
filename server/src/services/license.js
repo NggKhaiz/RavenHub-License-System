@@ -216,6 +216,11 @@ export function createLicenseService({ db, config, audit, identity }) {
     if (!req || typeof req.key !== 'string' || typeof req.hwid !== 'string') {
       throw new RavenError('INVALID_FORMAT', 'payload fields missing');
     }
+    // hwid format gate BEFORE the license lookup (plan §B4 step3 — a malformed
+    // device id fails closed without a DB read or any binding mutation).
+    if (!/^[0-9a-f]{64}$/.test(req.hwid)) {
+      throw new RavenError('INVALID_FORMAT', 'bad hwid');
+    }
 
     // 1. offline-format precheck (HMAC, timing-safe)
     const pc = precheck(req.key, app);
@@ -227,7 +232,6 @@ export function createLicenseService({ db, config, audit, identity }) {
     if (lic.status !== 'active') throw new RavenError('LICENSE_' + lic.status.toUpperCase(), 'license not active');
     const now = Date.now();
     if (lic.expires_at <= now) throw new RavenError('EXPIRED', 'license expired');
-    if (!/^[0-9a-f]{64}$/.test(req.hwid)) throw new RavenError('INVALID_FORMAT', 'bad hwid');
 
     // 3. device binding (max_devices slots, first-come)
     let hwids;
@@ -266,13 +270,16 @@ export function createLicenseService({ db, config, audit, identity }) {
 
   // ── simple plaintext validate (TLS-terminated deployments, SDK fallback) ──
   function simpleValidate({ slug, key, hwid }) {
+    // Pure input gates FIRST — malformed input must never touch the DB
+    // (plan §B4 step3: hwid format gate before any query; zero-query fail).
+    if (typeof slug !== 'string' || typeof key !== 'string' || typeof hwid !== 'string'
+        || !/^[0-9a-f]{64}$/.test(hwid)) {
+      throw new RavenError('INVALID_FORMAT', 'fields invalid');
+    }
     const app = q.appBySlug.get(slug);
     // same gate as handshakeInit/Verify — federation may disable an app
     // (UPDATE apps SET status=…) and every channel must honor it (BUG-003)
     if (!app || app.status !== 'active') throw new RavenError('INVALID_FORMAT', 'unknown app');
-    if (typeof key !== 'string' || typeof hwid !== 'string' || !/^[0-9a-f]{64}$/.test(hwid)) {
-      throw new RavenError('INVALID_FORMAT', 'fields invalid');
-    }
     const pc = precheck(key, app);
     if (!pc.ok) throw new RavenError(pc.reason === 'HMAC_CHECK_FAILED' ? 'HMAC_CHECK_FAILED' : 'INVALID_FORMAT', 'key rejected');
     const lic = q.licenseByKey.get(app.id, key);

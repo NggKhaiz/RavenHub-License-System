@@ -22,6 +22,7 @@ export {
   keyFingerprint,
 } from './ecdsa.js';
 export { pack, unpack, verifyEnvelope, ENVELOPE_V } from './envelope.js';
+export { signCRL, verifyCRL, keyHashOf, revokedIn, entriesDigest, CRL_PURPOSE } from './crl.js';
 export { KEY_RE, generateKey, checksum, precheckKey, normalizeKey } from './keyfmt.js';
 export { deriveHwid, deriveHwidFromRaw, shortHwid } from './hwid.js';
 
