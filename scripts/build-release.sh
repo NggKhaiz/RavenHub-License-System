@@ -5,10 +5,19 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-VERSION=$(node -p "require('./package.json').version" 2>/dev/null || echo dev)
 OUTDIR=dist
 mkdir -p "$OUTDIR"
 : > "$OUTDIR/SHA256SUMS"
+
+# The Go module lives in server-go/ (go.mod is NOT at the repo root) — build
+# from inside it or `go build ./server-go/cmd/foxforge` dies with
+# "directory prefix ... does not contain main module". This script had never
+# run to completion before the first tag (release.yml only fires on tags).
+cd server-go
+OUTDIR="../dist"
+# package.json is one level up FROM HERE (running it at the root with
+# '../package.json' escaped the repo and silently fell back to "dev")
+VERSION=$(node -p "require('../package.json').version" 2>/dev/null || echo dev)
 
 TARGETS=(
   linux-amd64
@@ -30,7 +39,7 @@ for t in "${TARGETS[@]}"; do
   GOOS=$os GOARCH=$arch CGO_ENABLED=0 go build \
     -trimpath \
     -ldflags "-s -w -X main.version=${VERSION}" \
-    -o "$out" ./server-go/cmd/foxforge
+    -o "$out" ./cmd/foxforge
   # every artifact must at least be a non-empty executable file
   [ -s "$out" ] || { echo "::error title=build-release::empty artifact ${out}"; exit 1; }
   if command -v sha256sum >/dev/null; then
