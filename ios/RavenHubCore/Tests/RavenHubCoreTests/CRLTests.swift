@@ -44,7 +44,7 @@ final class CRLTests: XCTestCase {
     func testUnsortedEntriesReject() throws {
         let fx = try loadFixture()
         let bad = CRLRevision(seq: fx.rev.seq, iat: fx.rev.iat,
-                              entries: fx.rev.entries.reversed(), sig: fx.rev.sig)
+                              entries: Array(fx.rev.entries.reversed()), sig: fx.rev.sig)
         XCTAssertFalse(RavenCRL.verify(publicKeyPem: fx.pub, rev: bad),
                        "non-canonical (reordered) entries must reject")
     }

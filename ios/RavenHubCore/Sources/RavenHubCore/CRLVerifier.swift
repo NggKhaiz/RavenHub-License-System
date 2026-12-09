@@ -51,7 +51,7 @@ public enum RavenCRL {
 
         // canonical form: strictly ascending kh (rejects re-ordered lists)
         guard rev.entries.count <= 1 || zip(rev.entries, rev.entries.dropFirst())
-                .allSatisfy({ $0.kh < $1.kh }) else { return false }
+                .allSatisfy({ $0.0.kh < $0.1.kh }) else { return false }
         // entry shape
         for e in rev.entries {
             guard e.kh.range(of: "^[0-9a-f]{16}$", options: .regularExpression) != nil,

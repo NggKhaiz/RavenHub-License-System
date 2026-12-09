@@ -8,14 +8,6 @@ import Foundation
 /// (generated through packages/core sign() — same bytes all languages verify).
 final class LicenseTests: XCTestCase {
 
-    struct Fixture: Decodable {
-        let pub: String
-        let purpose: String
-        let payload: [String: Any]
-        let signature: String
-        let canonical: String
-    }
-
     private func loadFixtureData() throws -> Data {
         guard let url = Bundle.module.url(forResource: "license-valid", withExtension: "json", subdirectory: "Fixtures") else {
             throw NSError(domain: "LicenseTests", code: 1, userInfo: [NSLocalizedDescriptionKey: "fixture missing"])
@@ -105,7 +97,7 @@ final class LicenseTests: XCTestCase {
         let resp = try response(from: raw)
         XCTAssertThrowsError(try RavenHub.verify(resp, appSlug: "other-app",
                                                  now: Date(timeIntervalSince1970: 1_765_000_000))) { err in
-            guard case LicenseError.wrongApp = err else {
+            guard let le = err as? LicenseError, case .wrongApp = le else {
                 return XCTFail("expected wrongApp, got \(err)")
             }
         }
@@ -117,7 +109,7 @@ final class LicenseTests: XCTestCase {
         // exp = 4102444800000 ms → one second past it
         XCTAssertThrowsError(try RavenHub.verify(resp, appSlug: "demo", deviceHWID: hwid,
                                                  now: Date(timeIntervalSince1970: 4_102_444_801))) { err in
-            guard case LicenseError.expired = err else {
+            guard let le = err as? LicenseError, case .expired = le else {
                 return XCTFail("expected expired, got \(err)")
             }
         }
@@ -128,7 +120,7 @@ final class LicenseTests: XCTestCase {
         let resp = try response(from: raw)
         XCTAssertThrowsError(try RavenHub.verify(resp, appSlug: "demo", deviceHWID: String(repeating: "c", count: 64),
                                                  now: Date(timeIntervalSince1970: 1_765_000_000))) { err in
-            guard case LicenseError.deviceMismatch = err else {
+            guard let le = err as? LicenseError, case .deviceMismatch = le else {
                 return XCTFail("expected deviceMismatch, got \(err)")
             }
         }
@@ -158,7 +150,7 @@ final class LicenseTests: XCTestCase {
         }
         XCTAssertThrowsError(try RavenHub.verify(resp, appSlug: "demo", deviceHWID: hwid,
                                                  now: Date(timeIntervalSince1970: 1_765_000_000))) { err in
-            guard case LicenseError.badSignature = err else {
+            guard let le = err as? LicenseError, case .badSignature = le else {
                 return XCTFail("expected badSignature, got \(err)")
             }
         }
