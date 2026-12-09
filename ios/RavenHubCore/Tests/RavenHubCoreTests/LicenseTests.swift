@@ -80,13 +80,13 @@ final class LicenseTests: XCTestCase {
                                              now: Date(timeIntervalSince1970: 1_765_000_000)))
     }
 
-    func testVerifySkipsDeviceCheckWhenHWIDEmpty() throws {
-        var (raw, _, _, _) = try loadFixture()
-        var payload = try XCTUnwrap(raw["payload"] as? [String: Any])
-        payload["hwid"] = ""
-        raw["payload"] = payload
+    func testVerifySkipsDeviceCheckWhenNoLocalHWID() throws {
+        // No local device id (deviceHWID nil) → bind check skipped. Mutating
+        // the fixture's hwid would invalidate the signature (rightly so), so
+        // the skip path is exercised from the caller side.
+        let (raw, _, _, _) = try loadFixture()
         let resp = try response(from: raw)
-        XCTAssertNoThrow(try RavenHub.verify(resp, appSlug: "demo", deviceHWID: "ffff",
+        XCTAssertNoThrow(try RavenHub.verify(resp, appSlug: "demo",
                                              now: Date(timeIntervalSince1970: 1_765_000_000)))
     }
 
