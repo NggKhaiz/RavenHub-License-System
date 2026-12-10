@@ -42,10 +42,14 @@ for t in "${TARGETS[@]}"; do
     -o "$out" ./cmd/foxforge
   # every artifact must at least be a non-empty executable file
   [ -s "$out" ] || { echo "::error title=build-release::empty artifact ${out}"; exit 1; }
+  # SHA256SUMS is USER-FACING: bare filenames only. Hashing "$out" would
+  # embed the "../dist/" prefix, so a user who downloads the assets and runs
+  # `sha256sum -c SHA256SUMS` would fail looking outside their directory.
+  sum=$(basename "$out")
   if command -v sha256sum >/dev/null; then
-    sha256sum "$out" >> "$OUTDIR/SHA256SUMS"
+    (cd "$OUTDIR" && sha256sum "$sum") >> "$OUTDIR/SHA256SUMS"
   else
-    shasum -a 256 "$out" >> "$OUTDIR/SHA256SUMS"
+    (cd "$OUTDIR" && shasum -a 256 "$sum") >> "$OUTDIR/SHA256SUMS"
   fi
 done
 
