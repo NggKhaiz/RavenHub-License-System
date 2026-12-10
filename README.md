@@ -66,7 +66,7 @@ Load test thật: **API p95 ≤5ms · RSS ≤105–116MB · build không bao gi�
 ```bash
 npm install
 npm start                 # → http://localhost:5000/panel  (bootstrap admin lần đầu)
-npm test                  # unit + integration (140 tests)
+npm test                  # unit + integration (373 tests: 370 pass / 3 skip)
 npm run test:load         # budget gate §2.3 — p95/RSS/anti-stall
 npm run bench             # handshake/crypto bench (node + bun nếu có)
 ```
@@ -84,6 +84,21 @@ Server build (tuỳ chọn, queue có bound 429):
 POST /api/builds { "slug": "myapp", "lang": "js", "source": "..." }
 GET  /api/builds/:id      # pending → running → done (artifact qua JWT ACL)
 ```
+
+## Binary release (không cần Node)
+
+Mỗi tag `v*` tự build 5 target (linux/darwin/windows · amd64+arm64) và
+publish kèm `SHA256SUMS` — xem [Releases](https://github.com/NggKhaiz/RavenHub-License-System/releases):
+
+```bash
+gh release download v1.0.0 --pattern 'foxforge-*' --pattern 'SHA256SUMS'
+sha256sum -c SHA256SUMS          # checksum khớp = binary nguyên vẹn
+./foxforge-1.0.0-linux-amd64 --version && ./foxforge-1.0.0-linux-amd64 doctor
+```
+
+CI chạy `--version` + `doctor` trên **chính artifact đã upload** (native +
+arm64 qua qemu) trước khi release được publish — binary tải về là binary
+đã chạy xanh.
 
 ## Triển khai (0đ)
 

@@ -6,12 +6,12 @@
 
 ## 0. Checklist trước khi deploy
 
-- [ ] Repo GitHub đã push, nhánh `main` là **default branch**
-- [ ] `render.yaml` nằm ở **root** repo (Render bắt buộc)
-- [ ] `package-lock.json` đồng bộ với `package.json` (test
+- [x] Repo GitHub đã push, nhánh `main` là **default branch** — verified 2026-12-09 (v1.0.0 tagged on main)
+- [x] `render.yaml` nằm ở **root** repo (Render bắt buộc)
+- [x] `package-lock.json` đồng bộ với `package.json` (test
       `test/integration/deploy.test.js` kiểm tra — chạy `npm test` xanh là ok)
-- [ ] CI xanh trên commit sắp deploy
-- [ ] Node pin `.nvmrc` = 22 (Render đọc file này)
+- [x] CI xanh trên commit sắp deploy — main `d8d9b6c` 15/15 checks
+- [x] Node pin `.nvmrc` = 22 (Render đọc file này)
 
 ## 1. Deploy 1-click (Blueprint)
 

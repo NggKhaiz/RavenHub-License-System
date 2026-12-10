@@ -79,3 +79,23 @@ jobs:
             --title "FoxForge $GITHUB_REF_NAME" \
             --generate-notes \
             dist/foxforge-* dist/SHA256SUMS
+
+      - name: Verify UPLOADED assets (re-download, checksum, run)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # The smoke steps above only prove the LOCAL dist/ is good. This
+          # re-downloads what actually landed on the release — the bytes a
+          # user will fetch — and fails the release if they differ.
+          mkdir -p /tmp/up
+          gh release download "$GITHUB_REF_NAME" \
+            --repo "$GITHUB_REPOSITORY" \
+            --pattern 'foxforge-*' --pattern 'SHA256SUMS' \
+            --dir /tmp/up --clobber
+          cd /tmp/up
+          sha256sum -c SHA256SUMS
+          BIN=$(ls foxforge-*-linux-amd64)
+          test -x "$BIN"
+          "$BIN" --version
+          "$BIN" doctor
