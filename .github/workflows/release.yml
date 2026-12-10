@@ -85,20 +85,33 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          # Run-log blobs are flaky (EOF) — an ERR trap turns any failure
+          # into a line-numbered annotation instead of a bare exit code.
+          on_err() {
+            echo "::error title=upload-verify::failed at line ${BASH_LINENO[0]:-?} exit=$?"
+            ls -la /tmp/up 2>/dev/null | while IFS= read -r l; do
+              echo "::error title=upload-verify::$l"
+            done
+          }
+          trap on_err ERR
           # The smoke steps above only prove the LOCAL dist/ is good. This
           # re-downloads what actually landed on the release — the bytes a
           # user will fetch — and fails the release if they differ.
           mkdir -p /tmp/up
+          echo "::notice title=upload-verify::stage=download"
           gh release download "$GITHUB_REF_NAME" \
             --repo "$GITHUB_REPOSITORY" \
             --pattern 'foxforge-*' --pattern 'SHA256SUMS' \
             --dir /tmp/up --clobber
           cd /tmp/up
+          echo "::notice title=upload-verify::stage=checksum"
           sha256sum -c SHA256SUMS
           BIN=$(ls foxforge-*-linux-amd64)
           # release assets do NOT carry the executable bit (GitHub strips
           # file modes on upload) — chmod before asserting/running
           chmod +x "$BIN"
+          echo "::notice title=upload-verify::stage=run"
           test -x "$BIN"
           "$BIN" --version
           "$BIN" doctor
+          echo "::notice title=upload-verify::all checks passed"
