@@ -96,6 +96,9 @@ jobs:
           cd /tmp/up
           sha256sum -c SHA256SUMS
           BIN=$(ls foxforge-*-linux-amd64)
+          # release assets do NOT carry the executable bit (GitHub strips
+          # file modes on upload) — chmod before asserting/running
+          chmod +x "$BIN"
           test -x "$BIN"
           "$BIN" --version
           "$BIN" doctor
