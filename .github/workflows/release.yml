@@ -45,7 +45,7 @@ jobs:
           "$BIN" --version
           "$BIN" doctor
 
-      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-qemu-action@v4
         # binfmt must be registered BEFORE the arm64 smoke — without it the
         # cross binary hits exec-format, the apt fallback exits 100, and the
         # whole release dies (first tag attempt proved it). Same action the
