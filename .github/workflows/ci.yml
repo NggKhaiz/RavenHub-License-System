@@ -41,6 +41,17 @@ jobs:
             done
             exit 1
           }
+      - name: Fuzz (Node — plan §177, seed +30s budget)
+        run: |
+          set -euo pipefail
+          # deterministic seed printed in the log; a crash writes
+          # test/fuzz/corpus/<target>-<seed>.json and fails the job
+          FUZZ_MS=30000 node test/fuzz/run.mjs 2>&1 | tee fuzz-out.log || {
+            grep -E "CRASH|reproduce with" fuzz-out.log | head -20 | while IFS= read -r l; do
+              echo "::error title=fuzz::$l"
+            done
+            exit 1
+          }
 
   docs:
     runs-on: ubuntu-latest

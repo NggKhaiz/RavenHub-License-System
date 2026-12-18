@@ -68,7 +68,16 @@ export function readCookie(req, name) {
   if (!raw) return null;
   for (const part of raw.split(';')) {
     const [k, ...v] = part.trim().split('=');
-    if (k === name) return decodeURIComponent(v.join('='));
+    if (k === name) {
+      // decodeURIComponent THROWS URIError on malformed % sequences —
+      // client-controlled input must not escape as a500 (BUG-042: fuzz
+      // caught it at iteration 2). An undecodable cookie = no cookie.
+      try {
+        return decodeURIComponent(v.join('='));
+      } catch {
+        return null;
+      }
+    }
   }
   return null;
 }

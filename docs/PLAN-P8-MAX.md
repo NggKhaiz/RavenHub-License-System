@@ -265,7 +265,7 @@ activate(key, hwid):
 
 ### B5 · Gates WS-B
 
-- [x] Rotation test — done: `phase1b.test.js` BUG-007 (rotate chain + replay dies) + rotation fuzz in `test/fuzz/validate.js`.
+- [x] Rotation test — done: `phase1b.test.js` BUG-007 (rotate chain + replay dies) + key-format fuzz (`test/fuzz/run.mjs` keyfmt target + Go `FuzzKeyFormat`).
 - [x] CRL verify test — done: Node `crl.test.js`10/10 · Go `crl_fixture_test.go`+vector · Swift `CRLTests.swift`7 — ONE shared `test/fixtures/crl-fixture.json`.
 - [x] Activation abuse — done: `activation-abuse.test.js` (6th→429+Retry-After, budget=5) · `validate-gates.test.js` (counting-DB:0 queries on malformed input) + hwid reorder in `license.js`.
 

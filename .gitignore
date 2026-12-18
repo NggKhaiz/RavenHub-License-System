@@ -40,3 +40,4 @@ coverage/
 
 # starlight/astro build caches (docs-site/)
 .astro/
+test/fuzz/corpus/
