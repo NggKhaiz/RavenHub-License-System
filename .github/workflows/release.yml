@@ -107,11 +107,27 @@ jobs:
           echo "::notice title=upload-verify::stage=checksum"
           sha256sum -c SHA256SUMS
           BIN=$(ls foxforge-*-linux-amd64)
+          echo "::notice title=upload-verify::BIN=[$BIN] pwd=$(pwd)"
+          ls -l "$BIN" | sed 's/^/  /' | while IFS= read -r l; do
+            echo "::notice title=upload-verify::$l"
+          done
           # release assets do NOT carry the executable bit (GitHub strips
           # file modes on upload) — chmod before asserting/running
           chmod +x "$BIN"
           echo "::notice title=upload-verify::stage=run"
           test -x "$BIN"
-          "$BIN" --version
+          # capture rc+output explicitly: the bare run reported a mysterious
+          # exit127 (command-not-found) on a file `test -x` just approved —
+          # we need the shell's own error text, not a guess.
+          set +e
+          OUT=$("$BIN" --version 2>&1)
+          RC=$?
+          set -e
+          echo "::notice title=upload-verify::version rc=${RC} out=${OUT}"
+          if [ "$RC" -ne 0 ]; then
+            OUT2=$("$BIN" doctor 2>&1) || true
+            echo "::notice title=upload-verify::doctor out=${OUT2}"
+            exit "$RC"
+          fi
           "$BIN" doctor
           echo "::notice title=upload-verify::all checks passed"
