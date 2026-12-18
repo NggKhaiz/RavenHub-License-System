@@ -127,10 +127,16 @@ const { precheckKey, normalizeKey, KEY_RE, KEY_RE_V2 } =
 const { deriveHwid, deriveHwidFromRaw } = await import('../../packages/core/src/hwid.js');
 const { readCookie, REFRESH_COOKIE } = await import('../../server/src/middleware/index.js');
 const { verifyCRL } = await import('../../packages/core/src/crl.js');
-const { RavenError } = await import('../../server/src/lib/errors.js').catch(() => ({ RavenError: null }));
+const { pack, unpack, verifyEnvelope, PURPOSES } = await import('../../packages/core/src/envelope.js');
+const { signBuffer, verifyBuffer, sign, verify, generateSigningKeys, keyFingerprint } =
+  await import('../../packages/core/src/ecdsa.js');
+const { seal, open } = await import('../../packages/core/src/aead.js');
+const { generateEphemeral } = await import('../../packages/core/src/ecdh.js');
 
-const isRavenish = (e) => e && typeof e === 'object'
-  && typeof e.code === 'string'
+// any RavenError-style failure (has a string code) is an ACCEPTABLE
+// fail-closed outcome; plain builtins (TypeError/URIError/…) are bugs.
+const hasCode = (e) => !!e && typeof e === 'object' && typeof e.code === 'string' && e.code.length > 0;
+const isRavenish = (e) => hasCode(e)
   && ['INVALID_FORMAT', 'INVALID_ARGUMENT', 'UNSUPPORTED_TYPE'].includes(e.code);
 
 const TARGETS = [
@@ -232,6 +238,174 @@ const TARGETS = [
     },
   },
 ];
+
+// ── crypto targets (one keypair/ephemeral setup per target) ─────────────
+{
+  const { publicKey, privateKey } = generateSigningKeys();
+  TARGETS.push({
+    name: 'envelope',
+    allowed: hasCode,
+    run(rand, i) {
+      const purpose = rand.pick(Object.values(PURPOSES));
+      const kid = keyFingerprint(publicKey);
+      const payload = rand.jsonTree();
+      let env;
+      try {
+        env = pack(privateKey, purpose, payload, kid);
+      } catch (e) {
+        if (hasCode(e)) return true; // rejected payload = fail-closed OK
+        throw e;
+      }
+      const got = unpack(publicKey, env, { purpose, kid });
+      if (typeof got !== 'object' || got === null) throw new Error(`unpack returned ${typeof got}`);
+      // tamper matrix — every mutation must be REJECTED (throw w/ code)
+      const mutations = [
+        { ...env, v: env.v + 1 },
+        { ...env, p: rand.pick(Object.values(PURPOSES)) },
+        { ...env, kid: kid === 'x' ? 'y' : 'x' },
+        { ...env, s: flipB64(env.s, rand) },
+        { ...env, d: JSON.stringify(rand.jsonTree()) },
+        { ...env, s: '' },
+        { ...env, d: 42 },
+        null, undefined, 'nope', 7,
+      ];
+      for (const m of mutations) {
+        let accepted = false;
+        try {
+          unpack(publicKey, m, { purpose, kid });
+          accepted = true;
+        } catch (e) {
+          if (!hasCode(e)) throw e;
+        }
+        if (accepted) throw new Error(`tampered/malformed envelope accepted at iter ${i}: ${JSON.stringify(m && Object.keys(m))}`);
+      }
+      // non-throwing verify mirrors the same verdicts
+      if (verifyEnvelope(publicKey, env, { purpose, kid }) !== true) {
+        throw new Error('verifyEnvelope rejected a valid envelope');
+      }
+      if (verifyEnvelope(publicKey, mutations[4], { purpose, kid }) !== false) {
+        throw new Error('verifyEnvelope accepted a tampered payload');
+      }
+      return true;
+    },
+  });
+}
+{
+  const { publicKey, privateKey } = generateSigningKeys();
+  const other = generateSigningKeys();
+  TARGETS.push({
+    name: 'ecdsa',
+    allowed: hasCode,
+    run(rand, i) {
+      const msg = rand.bytes(1 + rand.int(512));
+      const sig = signBuffer(privateKey, msg);
+      if (verifyBuffer(publicKey, msg, sig) !== true) throw new Error(`valid sig rejected at ${i}`);
+      const msg2 = Buffer.from(msg);
+      msg2[0] ^= 0xff;
+      if (verifyBuffer(publicKey, msg2, sig) !== false) throw new Error(`tampered msg accepted at ${i}`);
+      if (verifyBuffer(publicKey, msg, rand.hex(1 + rand.int(128))) !== false) {
+        throw new Error(`random sig accepted at ${i}`);
+      }
+      if (verifyBuffer(rand.ascii(8 + rand.int(60)), msg, sig) !== false) {
+        throw new Error(`garbage pubkey accepted at ${i}`);
+      }
+      if (verifyBuffer(other.publicKey, msg, sig) !== false) {
+        throw new Error(`wrong-key verify accepted at ${i}`);
+      }
+      // payload-level API: sign → verify, tamper → false (never throws)
+      const payload = rand.jsonTree();
+      const purpose = rand.pick(Object.values(PURPOSES));
+      try {
+        const s = sign(privateKey, purpose, payload);
+        if (verify(publicKey, purpose, payload, s) !== true) throw new Error('sign/verify roundtrip failed');
+        if (verify(publicKey, rand.pick(Object.values(PURPOSES)), payload, s) !== false) {
+          throw new Error('cross-purpose replay accepted');
+        }
+      } catch (e) {
+        if (hasCode(e)) return true; // payload rejected by canonical = OK
+        throw e;
+      }
+      return true;
+    },
+  });
+}
+{
+  TARGETS.push({
+    name: 'aead',
+    allowed: hasCode,
+    run(rand, i) {
+      const key = rand.bytes(32);
+      const pt = rand.pick([rand.ascii(1 + rand.int(200)), rand.uni(1 + rand.int(80)), '']);
+      const aad = rand.pick(['ctx', rand.ascii(1 + rand.int(40))]);
+      let box;
+      try {
+        box = seal(key, pt, aad);
+      } catch (e) {
+        if (hasCode(e)) return true;
+        throw e;
+      }
+      const back = open(key, box, aad);
+      // compare BYTES: lone surrogates in pt encode to U+FFFD via utf8,
+      // so a string compare would false-crash (crypto itself is fine)
+      if (!back.equals(Buffer.from(pt, 'utf8'))) throw new Error(`roundtrip mismatch at ${i}`);
+      // tamper: flip ct / tag / iv, wrong aad, wrong key — all must fail-closed
+      const bad = [
+        [key, { ...box, ct: flipB64(box.ct, rand) }, aad],
+        [key, { ...box, tag: flipB64(box.tag, rand) }, aad],
+        [key, { ...box, iv: flipB64(box.iv, rand) }, aad],
+        [key, box, aad + '\u0001'], // must DIFFER — random ascii could collide with the real aad
+        [rand.bytes(32), box, aad],
+        [key, {}, aad],
+        [key, null, aad],
+        [key, { iv: 'x', ct: 'y', tag: 'z' }, aad],
+      ];
+      for (const [k, b, a] of bad) {
+        let opened = false;
+        try { open(k, b, a); opened = true; } catch (e) { if (!hasCode(e)) throw e; }
+        // flipping a field can coincidentally be a no-op only if equal —
+        // flipB64 always changes the value, so success here is a bug
+        if (opened) throw new Error(`tampered box opened at iter ${i}`);
+      }
+      return true;
+    },
+  });
+}
+{
+  TARGETS.push({
+    name: 'ecdh',
+    allowed: hasCode,
+    run(rand, i) {
+      const a = generateEphemeral();
+      const b = generateEphemeral();
+      const s1 = a.computeShared(b.publicKeyB64);
+      const s2 = b.computeShared(a.publicKeyB64);
+      if (!Buffer.isBuffer(s1) || s1.length === 0) throw new Error('empty shared secret');
+      if (!s1.equals(s2)) throw new Error('shared secrets disagree');
+      // random/garbage peers must fail closed with a coded error
+      const peers = [rand.hex(16 + rand.int(200)), rand.ascii(32 + rand.int(300)), '', null, 42];
+      for (const peer of peers) {
+        let agreed = false;
+        try { a.computeShared(peer); agreed = true; } catch (e) { if (!hasCode(e)) throw e; }
+        if (agreed && typeof peer !== 'string') throw new Error(`non-string peer agreed at ${i}`);
+      }
+      return true;
+    },
+  });
+}
+
+function flipB64(s, rand) {
+  // Flip a DECODED byte, not a base64 character: swapping chars can be a
+  // no-op after decoding (padding '=', unused trailing bits), which let a
+  // "tampered" box open and produced false crashes in the aead target.
+  const b = Buffer.from(String(s), 'base64');
+  if (b.length === 0) {
+    // empty plaintext seals to an empty ct — return a NON-EMPTY decode so
+    // the "tamper" actually changes bytes ('x' decodes to zero bytes too)
+    return Buffer.from([0xff]).toString('base64');
+  }
+  b[rand.int(b.length)] ^= 0xff;
+  return b.toString('base64');
+}
 
 // ── runner ──────────────────────────────────────────────────────────────
 const SEED = Number(process.env.FUZZ_SEED ?? Math.floor(Math.random() * 2 ** 31));
