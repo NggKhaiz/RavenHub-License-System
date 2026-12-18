@@ -1,7 +1,7 @@
 # FOXFORGE BUGS-LOG — Nhật ký bug logic (Phase 1+)
 
 > Kỷ luật: mọi bug tìm được khi audit/sweep → ghi tại đây → repro test RED → fix → GREEN → gates.
-> Trạng thái: **Phase 1 ✅ (BUG-001..022)** · **Phase 2 ✅ (BUG-023..027)** · **Phase 3 ✅ (0 bug mới)** · **Phase 4 ✅ (BUG-028..029)** · **Phase 5 ✅ (BUG-030)** · **P8/PR31 ✅ (BUG-036..040)** — mọi entry VERIFIED · repro RED→GREEN
+> Trạng thái: **Phase 1 ✅ (BUG-001..022)** · **Phase 2 ✅ (BUG-023..027)** · **Phase 3 ✅ (0 bug mới)** · **Phase 4 ✅ (BUG-028..029)** · **Phase 5 ✅ (BUG-030)** · **P8/PR31 ✅ (BUG-036..040)** · **Release cycle ✅ (BUG-041)** — mọi entry VERIFIED · repro RED→GREEN
 
 ## Định dạng mục
 
@@ -253,3 +253,4 @@ _(các bug tiếp theo append tại đây)_
 | BUG-038 | `LicenseVerifier.decodeSPKI` assumed raw-base64 pub — fixtures/servers ship PEM → `Data(base64Encoded:)` nil → **every** verify died at `malformedPayload` (masked expired/deviceMismatch/badSignature expectations) | ios LicenseVerifier.swift | **FIXED**: `decodeSPKI` strips PEM headers, still accepts raw b64 · found by first real ios run (PR31) |
 | BUG-039 | CRL canonical payload carried `seq/iat` as **Int64** — Swift `canonical()` matches `case let n as Int` only (Int64 ≠ Int in Any) → throws → `try?` → verify always false | ios CRLVerifier.swift | **FIXED**: `Int(rev.seq/iat)`; `entries` stays the comma-joined digest string (Node signCRL/Go parity — an intermediate "array" guess was itself wrong and reverted same PR) · Swift `CRLTests` green |
 | BUG-040 | `simpleValidate` queried `appBySlug` (DB) BEFORE the hwid format gate — malformed device input cost a query (plan §B4: "400 không chạm DB"); handshakeVerify had the same ordering | server/src/services/license.js | **FIXED**: pure input gates (slug/key/hwid type+format) run first; hwid gate before license lookup in handshakeVerify · counting-DB test `validate-gates.test.js` proves ZERO queries (control case proves counter works) |
+| BUG-041 | release.yml upload-verify ran the re-downloaded binary as a BARE filename (`BIN=$(ls …)`) → bash PATH-lookup → `exit127 command not found`, while `test -x` (cwd-relative) passed — mystery spanned PR34/35/36 (3 tag cycles) because local smokes always used full `$GITHUB_WORKSPACE/…` paths | .github/workflows/release.yml verify step | **FIXED (PR44)**: `case "$BIN" in /*) ;; *) BIN="./$BIN" ;; esac` · lesson: debug capture (BIN + shell's own error text) nailed it in ONE run after3 blind cycles — instrument, don't guess |
