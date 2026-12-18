@@ -297,7 +297,7 @@ jobs:
         with:
           go-version: stable
           cache: false
-      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-qemu-action@v4
         if: matrix.os == 'ubuntu-latest' # docker/qemu absent on macOS+Windows legs
         with:
           platforms: arm64
