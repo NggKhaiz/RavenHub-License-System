@@ -107,6 +107,13 @@ jobs:
           echo "::notice title=upload-verify::stage=checksum"
           sha256sum -c SHA256SUMS
           BIN=$(ls foxforge-*-linux-amd64)
+          # bare filename → bash would PATH-search it ('command not found',
+          # exit127) even though `test -x` passes (relative cwd check).
+          # Executing needs an explicit ./ — proven by the debug capture.
+          case "$BIN" in
+            /*) ;;
+            *) BIN="./$BIN" ;;
+          esac
           echo "::notice title=upload-verify::BIN=[$BIN] pwd=$(pwd)"
           ls -l "$BIN" | sed 's/^/  /' | while IFS= read -r l; do
             echo "::notice title=upload-verify::$l"
