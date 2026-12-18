@@ -66,9 +66,12 @@ Load test thật: **API p95 ≤5ms · RSS ≤105–116MB · build không bao gi�
 ```bash
 npm install
 npm start                 # → http://localhost:5000/panel  (bootstrap admin lần đầu)
-npm test                  # unit + integration (373 tests: 370 pass / 3 skip)
+npm test                  # unit + integration (377 tests: 374 pass / 3 skip)
 npm run test:load         # budget gate §2.3 — p95/RSS/anti-stall
+npm run fuzz              # seeded fuzz §177 — canonical/keyfmt/cookie/hwid/crl/
+                          #   envelope/ecdsa/aead/ecdh (crash → corpus + exit1)
 npm run bench             # handshake/crypto bench (node + bun nếu có)
+npm run test:soak         #30' anti-leak (RSS trend ≤×1.15, zero bad)
 ```
 
 CLI build local (mặc định — không đụng server):
@@ -136,5 +139,5 @@ secrets **tự sinh + seal** vào `data/secrets.json` (gắn Render Disk `/app/d
 - `server/` — central/node service (Express, SQLite WAL, FF1 routes)
 - `packages/core|engines|sdk-node|sdk-lua|cli` — crypto, 4 engine, SDK, CLI
 - `panel/` — web admin (Catppuccin Mocha)
-- `test/` — unit · integration · **load (budget)** · **bench** · pen
+- `test/` — unit · integration · **load (budget)** · **fuzz (seeded)** · **bench** · pen
 - `docs/REBUILD-PLAN.md` — kế hoạch v2 (P0–P7, evidence-based)
