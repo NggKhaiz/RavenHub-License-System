@@ -1,7 +1,7 @@
 {
   "name": "ravenhub",
   "version": "1.0.0",
-  "description": "RavenHub — multi-language code protection & licensing platform (Node.js, Lua, LuaU, Go, Rust). Security-first, zero-cost operation.",
+  "description": "RavenHub \u2014 multi-language code protection & licensing platform (Node.js, Lua, LuaU, Go, Rust). Security-first, zero-cost operation.",
   "type": "module",
   "private": true,
   "main": "server/src/index.js",
@@ -24,7 +24,9 @@
     "test:load": "node test/load/index.js",
     "test:soak": "node test/load/soak.js",
     "bench": "node test/bench/hotpath.mjs && bun test/bench/hotpath.mjs",
-    "docs:build": "npm --prefix docs-site run build"
+    "docs:build": "npm --prefix docs-site run build",
+    "fuzz": "node test/fuzz/run.mjs",
+    "fuzz:ci": "FUZZ_MS=30000 node test/fuzz/run.mjs"
   },
   "dependencies": {
     "better-sqlite3": "13.2.0",

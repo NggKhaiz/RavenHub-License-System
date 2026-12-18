@@ -1,7 +1,7 @@
 # FOXFORGE — Coverage map (endpoint × test)
 
 > Phase 3 exit artifact · 2026-12-02 · **mọi endpoint ≥1 test** · gap đóng: `logout`, `POST /api/sync`, build running-job recovery, crash/corruption/fault-injection.
-> Duy trì: backup/builds/sync rows thêm giai đoạn Phase6 · **Go parity** (Phase7) · BUG-034/035 regressions (suite248).
+> Duy trì: backup/builds/sync rows thêm giai đoạn Phase6 · **Go parity** (Phase7) · BUG-034/035 regressions · **Node fuzz + cookie/validate/abuse/edge** (suite377, PR31+45).
 > Đọc: một endpoint có thể được nhiều file cover (đa tầng: unit/contract/e2e/load).
 
 ## API endpoints
@@ -55,6 +55,7 @@
 | Body-parser hỏng (JSON/oversize) | backup —400/413 (BUG-023) |
 | Soak30' RSS trend (anti-leak) | `npm run test:soak` — steady-third growth ≤×1.15, ceiling240MB, zero bad |
 | Load budgets §2.3 | `npm run test:load` — p95≤5ms · RSS≤120MB · zero bad |
+| **Fuzz (Node, plan §177)** | `npm run fuzz` — canonical/keyfmt/cookie/hwid/crl × deterministic seed + time budget · CI `FUZZ_MS=30000` · caught **BUG-042** |
 
 ## Accepted thin spots (kèm lý do)
 
