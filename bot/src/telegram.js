@@ -70,8 +70,13 @@ export function createTelegramTransport({
       await api('sendMessage', payload);
     } catch (e) {
       if (e.code === 400 && /parse|entities/i.test(e.message)) {
-        // formatter bug must not lose the message — retry unformatted
-        await api('sendMessage', { chat_id: chatId, text: String(text).replace(/<[^>]*>/g, '') });
+        // formatter/chunk bug must not lose the message — retry as plain
+        // text (no parse_mode → Telegram renders literally, never executes).
+        // Sanitize provably: drop well-formed tags, then remove EVERY '<'
+        // with split/join so no '<script'-style fragment can ever survive
+        // (regex-only stripping is bypassable — CodeQL CWE-79 flagged it).
+        const plain = String(text).replace(/<\/?[a-z/][^>]*>/gi, '').split('<').join('');
+        await api('sendMessage', { chat_id: chatId, text: plain });
         return;
       }
       throw e;
