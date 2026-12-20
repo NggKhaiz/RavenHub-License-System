@@ -14,9 +14,10 @@ const filename = $('filename');
 
 let lastName = 'protected.lua';
 
-function setStats(html, cls) {
+function setStats(text, cls) {
+  // textContent only — never innerHTML (CWE-79 hardening, CodeQL)
   stats.className = 'stats' + (cls ? ' ' + cls : '');
-  stats.innerHTML = html;
+  stats.textContent = text;
 }
 
 function loadFile(f) {
@@ -69,7 +70,7 @@ go.addEventListener('click', async () => {
     const s = data.stats;
     const ms = Math.round(performance.now() - t0);
     setStats(
-      `<b>done in ${ms}ms</b> · strings=${s.strings} · consts=${s.consts} · `
+      `✅ done in ${ms}ms · strings=${s.strings} · consts=${s.consts} · `
       + `junk=${s.junk} · cff=${s.cff} (${s.cffSegments} segs) · `
       + `vm=${s.vmFunctions} fn / ${s.vmInstructions} instr · profile=${s.profile} · build=${s.buildId}`,
     );

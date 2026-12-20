@@ -161,8 +161,10 @@ export function createStudio(opts = {}) {
 
       send(res, 404, JSON.stringify({ error: 'not found' }));
     } catch (e) {
-      // never echo source material back in errors
-      send(res, 500, JSON.stringify({ error: String((e && e.message) || e).slice(0, 300) }));
+      // details go to LOCAL stderr only — never echoed to the response
+      // (no stack/message leakage; the client only needs the status)
+      process.stderr.write(`[studio] ${String((e && e.stack) || e).slice(0, 2000)}\n`);
+      send(res, 500, JSON.stringify({ error: 'internal error (see local terminal)' }));
     }
   });
 
