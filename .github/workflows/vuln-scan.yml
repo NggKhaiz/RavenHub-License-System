@@ -1,0 +1,101 @@
+# Vuln scan — LIÊN TỤC check CVE giữa các push (PLAN-FINAL §A3).
+#
+# Phân công với các gate sẵn có:
+#   ci.yml `audit`        → chặn regression khi merge (high+)
+#   dependency-review.yml → chặn PR introduce version vulnerable
+#   codeql.yml (schedule) → static analysis Monday03:45
+#   dependabot.yml        → weekly bump PR
+#   WORKFLOW NÀY          → phát hiện ADVISORY MỚI against lockfile đã pin
+#                           ở MỌI severity (low) — fail = GitHub email
+#                           notification tới watchers (check liên tục)
+#
+# npm audit dùng registry advisory DB (không cần cài tool).
+# govulncheck = official Go vulnerability oracle (stdlib + module graph).
+name: Vuln scan
+
+on:
+  schedule:
+    - cron: '17 3 * * 1' # weekly — Monday03:17 UTC (trước codeql03:45)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vuln-scan
+  cancel-in-progress: false
+
+jobs:
+  npm-root:
+    name: npm audit (root, mọi severity)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install
+        run: npm ci --no-audit --no-fund
+      - name: Audit (low+ = mọi severity fail)
+        run: |
+          npm audit --audit-level=low || {
+            echo "::error title=vuln-scan/root::advisory mới against pinned lockfile — npm audit để xem chi tiết; dependabot sẽ mở fix PR"
+            npm audit | tail -60 | while IFS= read -r l; do echo "::error::$l"; done
+            exit 1
+          }
+
+  npm-docs:
+    name: npm audit (docs-site, mọi severity)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: docs-site/package-lock.json
+      - name: Install + audit
+        working-directory: docs-site
+        run: |
+          npm ci --no-audit --no-fund
+          npm audit --audit-level=low || {
+            echo "::error title=vuln-scan/docs-site::advisory mới trong docs toolchain (astro/starlight/svgo chain)"
+            npm audit | tail -60 | while IFS= read -r l; do echo "::error::$l"; done
+            exit 1
+          }
+
+  go:
+    name: govulncheck (server-go)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false # go.sum do CI tidy sinh ra (xem ci.yml go job)
+      - name: go mod tidy
+        working-directory: server-go
+        run: go mod tidy
+      - name: govulncheck ./...
+        working-directory: server-go
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          "$(go env GOPATH)/bin/govulncheck" ./... || {
+            echo "::error title=vuln-scan/go::govulncheck finds vulnerable functions in call graph"
+            exit 1
+          }
+
+  sqlite:
+    name: sqlite embedded-CVE gate (npm audit blind spot)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install
+        run: npm ci --no-audit --no-fund
+      - name: sqlite-cve-gate (sqlite.org/cves.html vs embedded engine)
+        run: node scripts/sqlite-cve-gate.mjs

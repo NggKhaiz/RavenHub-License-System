@@ -462,3 +462,122 @@ describe('Luau syntax coverage (parse + print, no execution)', () => {
     assert.ok(!again.includes('export type'), 'export type must be stripped');
   });
 });
+
+describe('CFF block coverage (PLAN-FINAL §B1)', () => {
+  const RICH = `
+    local log = {}
+    local function push(x) log[#log+1] = tostring(x) end
+    local acc = 0
+    for i = 1, 4 do
+      local v = i * 3
+      acc = acc + v
+      push(v)
+      if v > 6 then
+        acc = acc - 1
+        push('big')
+        push(v - 1)
+      end
+    end
+    local j = 0
+    while j < 3 do
+      j = j + 1
+      acc = acc + j
+      push(j)
+      if j == 2 then
+        acc = acc + 100
+        push('two')
+        push('done-two')
+      end
+    end
+    repeat
+      acc = acc + 1
+      push('r')
+      push(acc)
+    until acc > 120
+    local m = 0
+    for k, v in pairs({10, 20, 30}) do
+      m = m + v
+      push(k)
+      push(v)
+      if v == 20 then
+        m = m + 1
+        push('mid')
+        push('x')
+      end
+    end
+    push(acc)
+    push(m)
+    print(table.concat(log, ','))
+  `;
+
+  test('loop bodies flatten when safe (old code: chunk + functions only)', () => {
+    const ast = parse(RICH);
+    const before = runLua(RICH).output;
+    const stats = cffPass(ast, 555777);
+    // chunk + at least two of {for-body, while-body, repeat-body, genfor-body}
+    assert.ok(stats.flattened >= 3,
+      `expected chunk + ≥2 block lists flattened, got ${stats.flattened}`);
+    const after = runLua(printChunk(ast)).output;
+    assert.equal(after, before, 'flattened loops must preserve semantics');
+  });
+
+  test('dispatcher bodies are never flattened themselves', () => {
+    const ast = parse(RICH);
+    cffPass(ast, 424242);
+    const printed = printChunk(ast);
+    const again = parse(printed); // printers + reparsers clean
+    const dispatchers = [];
+    const walk = (node) => {
+      if (!node || typeof node !== 'object') return;
+      if (Array.isArray(node)) { node.forEach(walk); return; }
+      if (node.type === 'While' && Array.isArray(node.body)
+        && node.body[0] && node.body[0].type === 'Local'
+        && node.body[0].names.includes('_s')) {
+        dispatchers.push(node);
+      }
+      for (const k of Object.keys(node)) { if (k !== 'type') walk(node[k]); }
+    };
+    walk(again);
+    assert.ok(dispatchers.length >= 3, `expected ≥3 dispatchers, found ${dispatchers.length}`);
+    for (const d of dispatchers) {
+      assert.equal(d.body.length, 3, 'dispatcher skeleton must stay [Local _s, Assign _st, If]');
+      assert.equal(d.body[1].type, 'Assign', 'body[1] = _st := nil');
+      assert.equal(d.body[1].targets[0].name, '_st');
+      assert.equal(d.body[2].type, 'If', 'body[2] = state dispatch');
+      assert.equal(d.body[2].clauses[0].cond.left.name, '_s');
+    }
+  });
+
+  test('loop body with escaping break is queued but skipped (rule 1)', () => {
+    const src = `
+      local i = 0
+      local log = {}
+      while true do
+        i = i + 1
+        log[#log+1] = i
+        if i > 3 then break end
+        log[#log+1] = i * 10
+      end
+      print(i, #log)
+    `;
+    const ast = parse(src);
+    const before = runLua(src).output;
+    cffPass(ast, 999331);
+    // locate the original while (cond is `true`, not the dispatcher `_st`)
+    let victim = null;
+    const walk = (node) => {
+      if (!node || typeof node !== 'object' || victim) return;
+      if (Array.isArray(node)) { node.forEach(walk); return; }
+      if (node.type === 'While' && node.cond && node.cond.type === 'True') victim = node;
+      for (const k of Object.keys(node)) { if (k !== 'type') walk(node[k]); }
+    };
+    walk(ast);
+    assert.ok(victim, 'original while must survive');
+    // body NOT flattened: no hoisted `_st`/`_s` dispatcher at its top level
+    const hasDispatcher = victim.body.some((s) => s.type === 'Local'
+      && (s.names.includes('_st') || s.names.includes('_s')));
+    assert.ok(!hasDispatcher, 'break binds this loop → body must not be flattened');
+    const after = runLua(printChunk(ast)).output;
+    assert.equal(after, before, 'semantics preserved');
+  });
+});
