@@ -14,6 +14,10 @@
  *  5. extract VM-eligible functions → compile → encode → text sections
  *  6. envelope (watermark + integrity + limbo decoy) around remaining body
  *  7. assemble: decoder → K tables → runtime → wrappers → envelope → body
+ *  8. max-only payload wrap: the ENTIRE assembled program becomes an
+ *     xor+base64 blob decoded+hash-verified+loaded only behind the outer
+ *     `_FF_LIC == 1` gate (Luraph LPH$-style) — raw output exposes zero
+ *     structure, and any payload tamper falls deterministically into limbo.
  */
 import { parse } from './parser.js';
 import { printChunk } from './printer.js';
@@ -252,7 +256,71 @@ export function protect(src, opts = {}) {
     astSection = printChunk({ type: 'Chunk', body: bodyNodes });
   }
 
-  const code = sections.join('\n') + '\n' + astSection;
+  let code = sections.join('\n') + '\n' + astSection;
+
+  /* 8. max-only outer payload wrap (Luraph LPH$-style).
+     Everything above — decoder, K tables, VM runtime, envelope, body —
+     is xor+base64'd into one blob. The wrapper decodes it ONLY when
+     `_G._FF_LIC == 1`, re-hashes it (integrity → deterministic limbo on
+     any tamper) and runs it via `(loadstring or load)` (fengari/Luau/5.1
+     compatible). standard/lite stay printable: their equivalence tests run
+     WITHOUT a license. Slot region [500000,599990] is disjoint from string
+     slots (<900000), the envelope (900000+) and the VM K-pool (≥2000000). */
+  if (profile === 'max') {
+    const whex = Math.floor(rand() * 0xfffff).toString(36);
+    const wDec = `_p${whex}`;   // wrapper decoder fn
+    const wB64 = `_y${whex}`;   // base64 decoder fn
+    const wBlob = `_w${whex}`;  // blob local
+    const wSrc = `_q${whex}`;   // decoded source local
+    const wFn = `_f${whex}`;    // loaded chunk local
+    const wHash = `_h${whex}`;  // integrity hash fn
+    const slot = 500000 + (seed % 99991);
+    const blob = xorEncode(code, seed, slot).toString('base64');
+    // integrity hash over UTF-8 bytes — must equal the Lua loop exactly;
+    // h*31 < 2^25*31 < 2^31 keeps fengari's int path exact (no imul wrap)
+    let expected = 5381;
+    for (const b of Buffer.from(code, 'utf8')) expected = (expected * 31 + b) % 33554432;
+    code = [
+      'if _G and _G._FF_LIC == 1 then',
+      decoderSource(seed, wDec),
+      `local function ${wB64}(s)`,
+      '  local t, v, b = {}, 0, 0',
+      '  for i = 1, #s do',
+      '    local c = s:byte(i)',
+      '    local d',
+      '    if c >= 65 and c <= 90 then d = c - 65',
+      '    elseif c >= 97 and c <= 122 then d = c - 71',
+      '    elseif c >= 48 and c <= 57 then d = c + 4',
+      '    elseif c == 43 then d = 62',
+      '    elseif c == 47 then d = 63',
+      '    else d = -1 end',
+      '    if d >= 0 then',
+      '      v = v * 64 + d',
+      '      b = b + 6',
+      '      if b >= 8 then',
+      '        b = b - 8',
+      '        t[#t + 1] = string.char(math.floor(v / 2 ^ b) % 256)',
+      '        v = v % 2 ^ b',
+      '      end',
+      '    end',
+      '  end',
+      '  return table.concat(t)',
+      'end',
+      `local ${wBlob} = "${blob}"`,
+      `local ${wSrc} = ${wDec}(${wB64}(${wBlob}), ${slot})`,
+      `local function ${wHash}(s)`,
+      '  local h = 5381',
+      '  for i = 1, #s do h = (h * 31 + s:byte(i)) % 33554432 end',
+      '  return h',
+      'end',
+      `if ${wHash}(${wSrc}) == ${expected} then`,
+      `  local ${wFn} = (loadstring or load)(${wSrc})`,
+      `  if ${wFn} then ${wFn}() end`,
+      'end',
+      'end',
+    ].join('\n') + '\n';
+  }
+
   return {
     code,
     stats: {

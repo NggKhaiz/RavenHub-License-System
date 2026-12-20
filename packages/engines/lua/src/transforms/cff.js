@@ -28,8 +28,11 @@
  *  5. Fewer than 2 segments → nothing to flatten.
  *
  * Applied to: chunk top-level + every function body (recursively).
- * Runs BEFORE rename (generated `_st`/`_s` get renamed) and BEFORE const
- * (state ids get mangled to (n+_oz)-_oz).
+ * Runs AFTER rename (generated `_st`/`_s`/`_dp…` are fresh, collision-free
+ * vs rename's naming styles) and AFTER const (fresh state ids stay raw).
+ * Dispatcher conditions are wrapped in an opaque helper:
+ *   _dp(_s, id, k)  ≡  _s == id   because (k*k+k)%2==0 for every integer k
+ * (number-theory opaque predicate — hides the `_s == <id>` fingerprint).
  */
 
 function mulberry32(seed) {
@@ -188,8 +191,10 @@ const isSimple = (s) => s.type === 'Assign' || s.type === 'Compound' || s.type =
  * @param {Set} [seen] BFS visited set — the generated dispatcher body is
  *   marked so a later walk can never queue it for flattening (flattening
  *   a dispatcher would corrupt the state machine)
+ * @param {string} dpName opaque predicate helper (declared once at chunk top)
+ * @param {number} opaqueK small integer filler — (k*k+k)%2==0 always true
  */
-function flattenBlock(body, rand, stats, vmBodies, seen) {
+function flattenBlock(body, rand, stats, vmBodies, seen, dpName, opaqueK) {
   if (vmBodies.has(body)) { stats.skipped++; return false; }
   if (body.length < 3) { stats.skipped++; return false; }
   if (hasUnsafeJump(body)) { stats.skipped++; return false; }
@@ -253,6 +258,7 @@ function flattenBlock(body, rand, stats, vmBodies, seen) {
     [order[i], order[j]] = [order[j], order[i]];
   }
   const clauses = [];
+  stats._opaque = true; // chunk-top `_dp` helper must be declared
   for (const idx of order) {
     const stmts = [...segs[idx]];
     const last = segs[idx][segs[idx].length - 1];
@@ -265,9 +271,13 @@ function flattenBlock(body, rand, stats, vmBodies, seen) {
     }
     clauses.push({
       cond: {
-        type: 'Binop', op: '==',
-        left: { type: 'Name', name: '_s' },
-        right: { type: 'Number', value: ids[idx] },
+        type: 'Call',
+        fn: { type: 'Name', name: dpName },
+        args: [
+          { type: 'Name', name: '_s' },
+          { type: 'Number', value: ids[idx] },
+          { type: 'Number', value: opaqueK },
+        ],
       },
       body: stmts,
     });
@@ -347,6 +357,10 @@ function collectBlockLists(stmts, out) {
 export function cffPass(chunk, seed, vmBodies = new Set()) {
   const rand = mulberry32((seed ^ 0xc1ffee) >>> 0);
   const stats = { flattened: 0, skipped: 0, segments: 0 };
+  // opaque predicate helper: `_dp` prefix is outside all rename styles
+  // (`_v…`/`__…`/`_l…`) and the `_s<hex>` decoder namespace — collision-free.
+  const dpName = '_dp' + ((seed ^ 0x5ee7) >>> 0).toString(36);
+  const opaqueK = 1 + ((seed ^ 0x2b1d) % 998);
   const queue = [chunk.body];
   const seen = new Set();
   while (queue.length) {
@@ -360,10 +374,51 @@ export function cffPass(chunk, seed, vmBodies = new Set()) {
     collectFunctionBodies(body, fnBodies);
     const blockLists = [];
     collectBlockLists(body, blockLists);
-    flattenBlock(body, rand, stats, vmBodies, seen);
+    flattenBlock(body, rand, stats, vmBodies, seen, dpName, opaqueK);
     for (const child of [...fnBodies, ...blockLists]) {
       if (!seen.has(child)) queue.push(child);
     }
+  }
+  // at least one dispatcher references `_dp` → declare it at chunk top
+  // (unshift executes before ANY dispatcher, including a flattened chunk top)
+  if (stats._opaque) {
+    delete stats._opaque;
+    chunk.body.unshift({
+      type: 'Local',
+      names: [dpName],
+      exprs: [{
+        type: 'Function',
+        params: [
+          { type: 'Name', name: 'a' },
+          { type: 'Name', name: 'b' },
+          { type: 'Name', name: 'k' },
+        ],
+        body: [{
+          type: 'Return',
+          exprs: [{
+            type: 'Binop', op: 'and',
+            left: {
+              type: 'Binop', op: '==',
+              left: { type: 'Name', name: 'a' },
+              right: { type: 'Name', name: 'b' },
+            },
+            right: {
+              type: 'Binop', op: '==',
+              left: {
+                type: 'Binop', op: '%',
+                left: {
+                  type: 'Binop', op: '+',
+                  left: { type: 'Binop', op: '*', left: { type: 'Name', name: 'k' }, right: { type: 'Name', name: 'k' } },
+                  right: { type: 'Name', name: 'k' },
+                },
+                right: { type: 'Number', value: 2 },
+              },
+              right: { type: 'Number', value: 0 },
+            },
+          }],
+        }],
+      }],
+    });
   }
   return stats;
 }
