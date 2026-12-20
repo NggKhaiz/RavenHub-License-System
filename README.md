@@ -66,12 +66,13 @@ Load test thật: **API p95 ≤5ms · RSS ≤105–116MB · build không bao gi�
 ```bash
 npm install
 npm start                 # → http://localhost:5000/panel  (bootstrap admin lần đầu)
-npm test                  # unit + integration (377 tests: 374 pass / 3 skip)
+npm test                  # unit + integration (407 tests: 404 pass / 3 skip)
 npm run test:load         # budget gate §2.3 — p95/RSS/anti-stall
 npm run fuzz              # seeded fuzz §177 — canonical/keyfmt/cookie/hwid/crl/
                           #   envelope/ecdsa/aead/ecdh (crash → corpus + exit1)
 npm run bench             # handshake/crypto bench (node + bun nếu có)
 npm run test:soak         #30' anti-leak (RSS trend ≤×1.15, zero bad)
+npm run bot               # Telegram bot (cần TELEGRAM_BOT_TOKEN — xem docs/BOT.md)
 ```
 
 CLI build local (mặc định — không đụng server):
@@ -118,6 +119,30 @@ secrets **tự sinh + seal** vào `data/secrets.json` (gắn Render Disk `/app/d
 để persist; thiếu disk = ephemeral → secrets mới mỗi deploy).
 
 > ⚠️ SQLite = 1 writer. Một instance mỗi volume.
+
+## 🤖 Telegram bot (quản lý qua chat)
+
+Quản lý license **ngay trong Telegram** — list/gen/revoke key, audit, CEO
+snapshot, health. Zero dependency mới (fetch thuần), **long-polling** nên
+không cần public URL → chạy được trên mọi host Node (kể cả free tier).
+
+```bash
+#1. tạo bot qua @BotFather → lấy token
+#2. lấy Telegram user ID của bạn (vd @userinfobot)
+#3a. embedded (khuyên dùng — chạy cùng server,0 process thêm):
+TELEGRAM_BOT_TOKEN=123:ABC   TELEGRAM_ADMIN_IDS=12345678 \
+FOXFORGE_ADMIN_USER=admin    FOXFORGE_ADMIN_PASS=...  npm start
+
+#3b. hoặc standalone (process riêng, trỏ vào server đang chạy):
+FOXFORGE_URL=http://127.0.0.1:5000 TELEGRAM_BOT_TOKEN=123:ABC \
+TELEGRAM_ADMIN_IDS=12345678 FOXFORGE_ADMIN_USER=admin FOXFORGE_ADMIN_PASS=... npm run bot
+```
+
+Lệnh: `/status` `/apps` `/keys` `/gen` `/revoke` `/suspend` `/activate`
+`/reset` `/audit` `/verify` `/customers` `/ceo` `/health` `/help`.
+Bảo mật: **private chat only** · allowlist `TELEGRAM_ADMIN_IDS` · rate-limit
+30/phút/user · destructive cần `confirm` · token/env không bao giờ log.
+Chi tiết → [`docs/BOT.md`](docs/BOT.md).
 
 ## Kiến trúc 1 dòng
 

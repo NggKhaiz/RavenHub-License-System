@@ -39,6 +39,11 @@ services:
         value: "1"
       - key: PUBLIC_BASE
         value: https://foxforge.onrender.com
+      # Telegram bot (docs/BOT.md) — set as SECRET env vars in the Render
+      # dashboard (never commit values): TELEGRAM_BOT_TOKEN,
+      # TELEGRAM_ADMIN_IDS, FOXFORGE_ADMIN_USER, FOXFORGE_ADMIN_PASS,
+      # optional FOXFORGE_ADMIN_TOTP_SECRET. Token present → bot runs
+      # embedded in this service (loopback admin client, long-polling).
     # PAID UPGRADE (plan: free → starter): persistent disk so SQLite +
     # secrets.json + the audit chain survive redeploys. Mount must be a
     # SUBDIRECTORY of /opt/render/project/src — Render rejects mounting the

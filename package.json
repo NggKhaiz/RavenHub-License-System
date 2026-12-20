@@ -17,6 +17,7 @@
   "scripts": {
     "start": "node server/src/index.js",
     "dev": "node --watch server/src/index.js",
+    "bot": "node bot/src/index.js",
     "protect": "node packages/cli/src/index.js protect",
     "test": "node --test test/unit/*.test.js test/integration/*.test.js",
     "test:unit": "node --test test/unit/*.test.js",

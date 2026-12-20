@@ -28,6 +28,14 @@ async function main() {
   server.keepAliveTimeout = 5_000;
   server.maxRequestsPerSocket = 500;
 
+  // optional embedded Telegram bot (opt-in via TELEGRAM_BOT_TOKEN) — the
+  // bot is a loopback admin client; any failure is logged, never fatal
+  if (process.env.TELEGRAM_BOT_TOKEN) {
+    import('../../bot/src/embed.js')
+      .then((m) => m.startEmbeddedBot({ host: config.host, port: config.port }))
+      .catch((e) => console.error(`[foxforge] telegram bot unavailable: ${e?.message || e}`));
+  }
+
   const shutdown = (sig) => {
     console.log(`[foxforge] ${sig} — shutting down`);
     server.close(() => process.exit(0));
