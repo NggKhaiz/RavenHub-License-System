@@ -78,8 +78,36 @@ cd ios/RavenHubCore && swift test
 
 The suite covers canonical parity (fixtures in
 `Tests/RavenHubCoreTests/Fixtures/`), signature tampering, expiry, device
-mismatch and the CRL flow. CI runs it on `macos-latest` and fails if fewer
-than 8 tests execute.
+mismatch, the CRL flow and the protection layer (`ProtectionTests`).
+CI runs it on `macos-latest` and fails if fewer than 8 tests execute.
+
+---
+
+## 6. Protection layer — obf + hardening (2 min)
+
+`Protection.swift` adds three opt-in layers on top of the pure-crypto
+verifier:
+
+| Check | What it does |
+| --- | --- |
+| `Protection.isDebuggerAttached()` | `sysctl(P_TRACED)` — detects lldb/gdb tracing of your process. |
+| `Protection.isJailbroken()` | iOS-only path probes (Cydia/Sileo/…, sandbox-write test). `#if os(iOS)` so macOS dev runs and CI never false-positive on `/bin/bash`. |
+| `Protection.selfTest()` | Known-answer vectors for `canonical()`/`jsonString()` computed against the JS crypto core — a patched binary fails before any license is trusted. |
+
+Enable the fail-closed gate with `strict:` (default `false` keeps the v1
+API byte-compatible):
+
+```swift
+try RavenHub.verify(response,
+                    appSlug: appSlug,
+                    deviceHWID: deviceHWID,
+                    strict: true)   // debugger / jailbreak / patched-binary → throw
+```
+
+**String obfuscation**: structural literals (`"license-res"`, `"crl"`,
+`"FF1|"`) are XOR-masked at rest via `Obf.d(_:key:)` and decode once on
+first use — they never appear as plaintext in the binary; the decoded
+values are byte-identical to what every server signature was made with.
 
 ---
 
@@ -93,7 +121,7 @@ than 8 tests execute.
 | Attacker binds their own device onto your license | `deviceHWID` must match `payload.device` or the license must be unbound. |
 | Attacker crafts their own "valid" JSON | They cannot produce a signature without the app's **private** key (server-side only). |
 | Server key compromise / leaked license key | Rotate the app key pair, revoke outstanding keys server-side, ship the new public key; CRL (`RavenCRL.verify`) lets already-shipped builds reject individual keys by hash without an app update. |
-| Jailbreak hook patches your check in memory | Out of scope for the SDK (server-side attestation/receipt checks are the next layer); the SDK's job is to make forged *licenses* impossible, not to make the binary tamper-proof. |
+| Jailbreak hook patches your check in memory | `verify(..., strict: true)` runs `Protection.assertSecure()` (debugger + jailbreak probes + canonicalizer KAT) before trusting a license; without `strict` the SDK still makes forged *licenses* impossible, but a live-patched binary is only detected in strict mode. Server-side attestation/receipt checks remain the next layer. |
 | Downgrade to an old SDK with a known bug | Keep `payload.v >= 1` and treat unknown versions as invalid — bump `v` when the contract changes. |
 
 **Private key custody**: the license signing key lives only in the server
