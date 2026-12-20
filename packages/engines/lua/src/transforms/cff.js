@@ -185,8 +185,11 @@ const isSimple = (s) => s.type === 'Assign' || s.type === 'Compound' || s.type =
  * @param {function} rand seeded RNG
  * @param {object} stats accumulator {flattened, skipped, segments}
  * @param {Set} vmBodies fn.body arrays owned by the VM compiler (skip)
+ * @param {Set} [seen] BFS visited set — the generated dispatcher body is
+ *   marked so a later walk can never queue it for flattening (flattening
+ *   a dispatcher would corrupt the state machine)
  */
-function flattenBlock(body, rand, stats, vmBodies) {
+function flattenBlock(body, rand, stats, vmBodies, seen) {
   if (vmBodies.has(body)) { stats.skipped++; return false; }
   if (body.length < 3) { stats.skipped++; return false; }
   if (hasUnsafeJump(body)) { stats.skipped++; return false; }
@@ -276,7 +279,7 @@ function flattenBlock(body, rand, stats, vmBodies) {
     out.push({ type: 'Local', names: hoist, exprs: hoist.map(() => ({ type: 'Nil' })) });
   }
   out.push({ type: 'Local', names: ['_st'], exprs: [{ type: 'Number', value: ids[0] }] });
-  out.push({
+  const dispatcher = {
     type: 'While',
     cond: { type: 'Name', name: '_st' },
     body: [
@@ -284,7 +287,9 @@ function flattenBlock(body, rand, stats, vmBodies) {
       { type: 'Assign', targets: [{ type: 'Name', name: '_st' }], exprs: [{ type: 'Nil' }] },
       { type: 'If', clauses, elseBody: null },
     ],
-  });
+  };
+  out.push(dispatcher);
+  if (seen) seen.add(dispatcher.body); // never flatten a dispatcher itself
   body.splice(0, body.length, ...out);
 
   stats.flattened++;
@@ -304,7 +309,36 @@ function collectFunctionBodies(stmts, out) {
 }
 
 /**
- * CFF pass over the whole chunk: chunk top-level + all function bodies.
+ * Collect the DIRECT child statement lists of this list (one level — BFS in
+ * cffPass handles depth): loop bodies, Do bodies, If clause/else bodies.
+ * Called BEFORE flattenBlock mutates the list, so the dispatcher's own body
+ * (created by a previous flatten of an ancestor) is never observed here —
+ * flattenBlock additionally marks its dispatcher body as seen (defense in
+ * depth: flattening a dispatcher would rewrite the state machine).
+ */
+function collectBlockLists(stmts, out) {
+  const walkList = (list) => {
+    for (const s of list) {
+      switch (s.type) {
+        case 'While': case 'Repeat': case 'NumFor': case 'GenFor':
+        case 'Do':
+          out.push(s.body);
+          break;
+        case 'If':
+          s.clauses.forEach((c) => out.push(c.body));
+          if (s.elseBody) out.push(s.elseBody);
+          break;
+        default:
+          break;
+      }
+    }
+  };
+  walkList(stmts);
+}
+
+/**
+ * CFF pass over the whole chunk: chunk top-level + every block statement
+ * list (function/loop/Do/If bodies — BFS, PLAN-FINAL §B1).
  * @param {object} chunk parsed chunk (mutated in place)
  * @param {number} seed
  * @param {Set} [vmBodies] fn.body arrays owned by the VM compiler
@@ -319,10 +353,17 @@ export function cffPass(chunk, seed, vmBodies = new Set()) {
     const body = queue.shift();
     if (!body || seen.has(body)) continue;
     seen.add(body);
-    flattenBlock(body, rand, stats, vmBodies);
+    // collect children from the PRISTINE tree BEFORE flattenBlock replaces
+    // the list contents with the dispatcher (dispatchers are then added to
+    // `seen` inside flattenBlock — they must never be flattened themselves)
     const fnBodies = [];
     collectFunctionBodies(body, fnBodies);
-    for (const fb of fnBodies) if (!seen.has(fb)) queue.push(fb);
+    const blockLists = [];
+    collectBlockLists(body, blockLists);
+    flattenBlock(body, rand, stats, vmBodies, seen);
+    for (const child of [...fnBodies, ...blockLists]) {
+      if (!seen.has(child)) queue.push(child);
+    }
   }
   return stats;
 }
