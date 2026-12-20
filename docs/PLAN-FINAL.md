@@ -52,3 +52,20 @@ A1 docs-site fix → A2 audit job → A3 vuln-scan → A4 alerts → A5 research
 | CFF mở rộng đổi semantics | safety rules có proof ở trên · corpus equivalence trước/sau · fuzz crash-hunt |
 | govulncheck cần network CI | chạy trong workflow scheduled (CI có network) — không cần local |
 | Audit job đỏ do advisory mới | đúng mục đích "check liên tục" — dependabot weekly PR sẽ sửa, job chỉ bắt regression |
+
+---
+
+## TRẠNG THÁI THỰC THI (cập nhật trong phiên)
+
+| Hạng mục | Trạng thái | Bằng chứng |
+|---|---|---|
+| A1 docs-site css-what | ✅ XONG | overrides → lock8.1.0 · audit0/0 · svgo ESM+CJS smoke ✓ (`4b7162f`) |
+| A2 ci.yml `audit` job | ✅ XONG | job `audit` root high + docs-site high (`4b7162f`) |
+| A3 vuln-scan.yml | ✅ XONG | cron T2 + npm low + govulncheck + sqlite gate (`4b7162f`) |
+| A4 dependabot alerts | ⚠️ BLOCKED (token403) | owner toggle — CVE-REVIEW §5 |
+| A5 CVE research | ✅ XONG | `docs/CVE-REVIEW.md` (sqlite embedded = phát hiện lớn nhất) |
+| A6 giữ nguyên | ✅ | không đụng |
+| B1 CFF coverage | ✅ XONG | BFS mọi block list + dispatcher seen-mark (`1db003b`) |
+| B2 tests | ✅ XONG | hardening **29/29** (+3: coverage/skeleton/break-skip) |
+| C debug | 🔄 ĐANG CHẠY | full suite (background) + fuzz ≥5 seeds |
+| D docs/PR/merge | ⏳ | STANDARDS entry ✓ · README count chờ số suite · PR sau C |

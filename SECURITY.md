@@ -96,6 +96,15 @@ Mọi dependency mới phải được justify trong file này (tên, lý do, th
 
 Không thêm dependency cho "tiện lợi" — cryptography luôn dùng `node:crypto`.
 
+**Kiểm CVE liên tục** (bản snapshot + bảng trạng thái: [`docs/CVE-REVIEW.md`](docs/CVE-REVIEW.md)):
+
+- mỗi push/PR → `ci.yml` job `audit` (npm root+docs-site, severity **high+** = gate merge);
+- weekly → `vuln-scan.yml`: npm **mọi severity** · `govulncheck ./...` ·
+  **sqlite embedded gate** (`scripts/sqlite-cve-gate.mjs` — `npm audit` *không*
+  thấy CVE của SQLite C engine bundled trong better-sqlite3);
+- `dependency-review.yml` chặn PR introduce version vulnerable · `codeql.yml`
+  (push + weekly) · `dependabot.yml` bump PR (4 ecosystem).
+
 ## 7. Checklist triển khai an toàn
 
 - [ ] `NODE_ENV=production`

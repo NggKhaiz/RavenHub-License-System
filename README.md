@@ -66,10 +66,11 @@ Load test thật: **API p95 ≤5ms · RSS ≤105–116MB · build không bao gi�
 ```bash
 npm install
 npm start                 # → http://localhost:5000/panel  (bootstrap admin lần đầu)
-npm test                  # unit + integration (448 tests: 445 pass / 3 skip)
+npm test                  # unit + integration (459 tests: 456 pass / 3 skip)
 npm run test:load         # budget gate §2.3 — p95/RSS/anti-stall
 npm run fuzz              # seeded fuzz §177 — canonical/keyfmt/cookie/hwid/crl/
-                          #   envelope/ecdsa/aead/ecdh (crash → corpus + exit1)
+                          #   envelope/ecdsa/aead/ecdh/luaprotect (crash → corpus + exit1)
+node scripts/sqlite-cve-gate.mjs  # embedded-SQLite CVE gate (CI: vuln-scan.yml)
 npm run bench             # handshake/crypto bench (node + bun nếu có)
 npm run test:soak         #30' anti-leak (RSS trend ≤×1.15, zero bad)
 npm run bot               # Telegram bot (cần TELEGRAM_BOT_TOKEN — xem docs/BOT.md)
