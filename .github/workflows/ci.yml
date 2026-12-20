@@ -4,7 +4,7 @@ name: CI
 
 on:
   push:
-    branches: [arena/9b2e8e67-ravenhub-license-system, main]
+    branches: [arena/76b5e178-ravenhub-license-system, main]
     tags: ['v*']
   pull_request:
   workflow_dispatch:
@@ -50,6 +50,42 @@ jobs:
             grep -E "CRASH|reproduce with" fuzz-out.log | head -20 | while IFS= read -r l; do
               echo "::error title=fuzz::$l"
             done
+            exit 1
+          }
+
+  # Plan §WS-C audit-gate (was planned in PLAN-P8-MAX, never shipped) —
+  # CVE regression gate on every push/PR. The scheduled vuln-scan.yml
+  # catches NEW advisories between pushes (any severity); this job blocks
+  # merges that INTRODUCE high/critical vulnerabilities.
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install (root)
+        run: npm ci --no-audit --no-fund
+      - name: Audit root (high+ = merge gate)
+        run: |
+          npm audit --omit=dev --audit-level=high || {
+            echo "::error title=npm audit (root)::high/critical vulnerability in production deps — npm audit for details; dependabot opens fix PRs weekly"
+            npm audit --omit=dev | tail -40 | while IFS= read -r l; do echo "::error::$l"; done
+            exit 1
+          }
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: docs-site/package-lock.json
+      - name: Audit docs-site (high+ = merge gate)
+        working-directory: docs-site
+        run: |
+          npm ci --no-audit --no-fund
+          npm audit --audit-level=high || {
+            echo "::error title=npm audit (docs-site)::high/critical vulnerability in the docs toolchain"
+            npm audit | tail -40 | while IFS= read -r l; do echo "::error::$l"; done
             exit 1
           }
 
