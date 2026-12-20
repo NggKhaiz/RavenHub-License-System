@@ -1,5 +1,10 @@
 # PLAN — OBF-MAX / iOS-SHIELD / FREE-GETKEY (2026-09-24)
 
+> **STATUS: A ✅ `7be226e` · B ✅ `638bd6a` · C ✅ (free-claim 10/10) · D = full
+> suite + fuzz5 + audits + PR.** All design decisions below were executed as
+> written; test touchpoints were rewritten with intent preserved (p4 29/29,
+> hardening 29/29, fuzz 10/10).
+
 Three-part request on branch `arena/f2a399d4-ravenhub-license-system` (from `212c904`):
 1. **Lua obfuscation → MAX**, studied from real Luraph v14.7–v15.2 outputs
    (66 files, clone at `/tmp/immortal`) + lura.ph feature list + Luarmor docs.

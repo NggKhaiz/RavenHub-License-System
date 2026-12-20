@@ -96,6 +96,12 @@ export function createLicenseService({ db, config, audit, identity }) {
     updateLicense: db.prepare('UPDATE licenses SET status = ?, hwids = ?, last_validated_at = ?, validation_count = validation_count + 1 WHERE id = ?'),
     setStatus: db.prepare('UPDATE licenses SET status = ? WHERE id = ?'),
     setHwids: db.prepare('UPDATE licenses SET hwids = ? WHERE id = ?'),
+    // free-claim dedupe: active + unexpired + hwid bound (hwid is 64 hex —
+    // no LIKE wildcards possible, JSON quotes anchor the match)
+    freeClaimByHwid: db.prepare(
+      `SELECT * FROM licenses WHERE app_id = ? AND note = 'free-claim'
+       AND status = 'active' AND expires_at > ? AND hwids LIKE ? LIMIT 1`
+    ),
     countLicenses: db.prepare('SELECT COUNT(*) AS n FROM licenses'),
     countActive: db.prepare("SELECT COUNT(*) AS n FROM licenses WHERE status='active' AND expires_at > ?"),
     apps: db.prepare('SELECT id, slug, name, status, key_prefix, created_at, default_devices FROM apps ORDER BY id'),
@@ -421,6 +427,63 @@ export function createLicenseService({ db, config, audit, identity }) {
     return { slug, keyless: mode };
   }
 
+  // ── free claim ("get key" for learners; owner-controlled opt-in) ──
+  const FREE_CLAIM_MODES = new Set(['off', 'open']);
+
+  /** Owner toggle — default 'off' (fail-closed), every change audited. */
+  function setFreeClaim({ slug, mode, actor = 'admin' }) {
+    const app = q.appBySlug.get(slug);
+    if (!app) throw new RavenError('NOT_FOUND', 'app not found');
+    if (!FREE_CLAIM_MODES.has(mode)) throw new RavenError('INVALID_FORMAT', 'mode must be off|open');
+    db.tx(() => {
+      const info = db.prepare('UPDATE apps SET free_claim = ? WHERE id = ?').run(mode, app.id);
+      if (info.changes === 0) throw new RavenError('NOT_FOUND', 'app not found');
+      audit.record(actor, 'app.free-claim', slug, { mode, from: app.free_claim });
+    });
+    return { slug, freeClaim: mode };
+  }
+
+  /**
+   * Public claim → free key. Owner-benefit economics (docs/PLAN-OBF-MAX §C):
+   *  - opt-in per app (unknown slug AND closed app both → FORBIDDEN: no
+   *    slug enumeration), HWID required → device-locked from birth
+   *  - expiry=daily, maxDevices=1, note='free-claim' → short-lived,
+   *    unshareable, visibly marked, revocable via POST /keys/:id/status
+   *  - idempotent per (app, hwid): an active free key is RE-RETURNED,
+   *    never stacked → re-claiming farms nothing
+   *  - per-IP sliding-window limit lives in the route (validate.js)
+   *  - audit `key.claim` records a hwid prefix + hashed ip (no raw PII)
+   */
+  function claimFreeKey({ slug, hwid, ip = '' }) {
+    if (typeof slug !== 'string' || !slug || slug.length > 48) {
+      throw new RavenError('INVALID_FORMAT', 'slug invalid');
+    }
+    if (typeof hwid !== 'string' || !/^[0-9a-f]{64}$/.test(hwid)) {
+      throw new RavenError('INVALID_FORMAT', 'hwid must be 64 hex chars');
+    }
+    const app = q.appBySlug.get(slug);
+    // uniform 403 for unknown/inactive/closed → no slug probing
+    if (!app || app.status !== 'active' || app.free_claim !== 'open') {
+      throw new RavenError('FORBIDDEN', 'free claim disabled');
+    }
+    const now = Date.now();
+    // idempotent per device: same hwid → SAME key (no stacking)
+    const existing = q.freeClaimByHwid.get(app.id, now, `%"${hwid}"%`);
+    if (existing) {
+      return { key: existing.key, expiry_type: existing.expiry_type, expires_at: existing.expires_at, reused: true };
+    }
+    return db.tx(() => {
+      const { key } = generateKey({ prefix: app.key_prefix, salt: app.key_check_salt });
+      const expiresAt = now + EXPIRY_MS.daily;
+      q.insertLicense.run(app.id, key, 'daily', expiresAt, 1, JSON.stringify([hwid]), 'free-claim', now, null);
+      audit.record('client', 'key.claim', slug, {
+        hwid: hwid.slice(0, 12),
+        ip: crypto.createHash('sha256').update(String(ip)).digest('hex').slice(0, 12),
+      });
+      return { key, expiry_type: 'daily', expires_at: expiresAt, reused: false };
+    });
+  }
+
   function stats() {
     flushValidationCounts();
     const now = Date.now();
@@ -444,6 +507,7 @@ export function createLicenseService({ db, config, audit, identity }) {
   return {
     createApp, issueKey, handshakeInit, handshakeVerify, simpleValidate,
     keylessActivate, setKeylessPolicy,
+    setFreeClaim, claimFreeKey,
     stats, listLicenses, precheck,
     listApps: () => q.apps.all(),
     getApp: (slug) => q.appBySlug.get(slug),
