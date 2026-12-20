@@ -393,6 +393,81 @@ const TARGETS = [
   });
 }
 
+// ── Lua/Luau protect pipeline (parse → junk/strings/const/rename → CFF → VM)
+{
+  const { parse } = await import('../../packages/engines/lua/src/parser.js');
+  const { protect } = await import('../../packages/engines/lua/src/protect.js');
+  const { LuaSyntaxError } = await import('../../packages/engines/lua/src/lexer.js');
+  const TEMPLATES = fs.readdirSync(path.join(HERE, '../corpus/lua'))
+    .filter((f) => f.endsWith('.lua'))
+    .map((f) => fs.readFileSync(path.join(HERE, '../corpus/lua', f), 'utf8'));
+
+  // bounded mutations — keep inputs small; we never EXECUTE mutated code
+  // (termination is guaranteed by not running it), we crash-hunt the
+  // transform pipeline and validate emitted Lua re-parses.
+  function mutate(src, rand) {
+    let s = src;
+    const k = 1 + rand.int(6);
+    for (let m = 0; m < k && s.length > 0; m++) {
+      const p = rand.int(s.length);
+      switch (rand.int(5)) {
+        case 0: s = s.slice(0, p) + s.slice(p + 1); break;
+        case 1: s = s.slice(0, p) + String.fromCharCode(32 + rand.int(95)) + s.slice(p); break;
+        case 2: {
+          const a = s.split('');
+          const p2 = rand.int(a.length);
+          [a[p], a[p2]] = [a[p2], a[p]];
+          s = a.join('');
+          break;
+        }
+        case 3: {
+          const lines = s.split('\n');
+          lines.splice(rand.int(lines.length), 0, lines[rand.int(lines.length)]);
+          s = lines.join('\n');
+          break;
+        }
+        default: {
+          const lines = s.split('\n');
+          if (lines.length > 1) lines.splice(rand.int(lines.length), 1);
+          s = lines.join('\n');
+        }
+      }
+    }
+    return s;
+  }
+
+  TARGETS.push({
+    name: 'luaprotect',
+    // input syntax errors are an expected fail-closed outcome (tagged in
+    // run()); EVERYTHING else — parser crashes, transform throws, invalid
+    // emitted Lua, non-determinism — is uncoded → fuzz failure.
+    allowed: (e) => hasCode(e) && e.code === 'LUA_INPUT_SYNTAX',
+    run(rand, i) {
+      const src = mutate(rand.pick(TEMPLATES), rand);
+      try {
+        parse(src);
+      } catch (e) {
+        if (e instanceof LuaSyntaxError) {
+          throw Object.assign(new Error(`input syntax: ${e.message}`), { code: 'LUA_INPUT_SYNTAX' });
+        }
+        throw e; // parser crash on text input = bug
+      }
+      const seed = rand.int(0x3fffffff);
+      const profile = rand.pick(['lite', 'standard', 'max']);
+      const code = protect(src, { seed, profile }).code; // transform crash = bug
+      // determinism: same seed + same input → byte-identical output
+      const again = protect(src, { seed, profile }).code;
+      if (again !== code) throw new Error(`non-deterministic protect at iter ${i}`);
+      // emitted Lua must re-parse (catches structural bugs like statements
+      // after `return`, unbalanced dispatcher, bad interpolation output)
+      parse(code);
+      // self-hosting: protected output must survive another protect pass
+      protect(code, { seed: (seed ^ 0x55aa) >>> 0, profile });
+      return true;
+    },
+  });
+}
+
 function flipB64(s, rand) {
   // Flip a DECODED byte, not a base64 character: swapping chars can be a
   // no-op after decoding (padding '=', unused trailing bits), which let a

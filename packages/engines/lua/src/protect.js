@@ -5,9 +5,12 @@
  *  1. parse
  *  2. VM eligibility: top-level functions with NO upvalue capture (chunk
  *     locals declared before them) and no nested closures/vararg
+ *  2.5 junk: opaque dead-code guards (standard+max; skips VM subtrees)
  *  3. strings + opaque constants on everything EXCEPT VM-eligible bodies
  *     (their literals go through the VM K-pool path instead)
  *  4. rename locals (whole AST, incl. VM bodies — compile after rename)
+ *  4.5 control-flow flattening (standard+max) — post-rename (unique names
+ *     make hoisting rebinding-impossible; `_st`/`_s` can't collide)
  *  5. extract VM-eligible functions → compile → encode → text sections
  *  6. envelope (watermark + integrity + limbo decoy) around remaining body
  *  7. assemble: decoder → K tables → runtime → wrappers → envelope → body
@@ -18,6 +21,8 @@ import { renameLocals } from './transforms/rename.js';
 import { encryptStrings, decoderSource, xorEncode, keyByte } from './transforms/strings.js';
 import { opaqueConstants, OPAQUE_LOCAL } from './transforms/const.js';
 import { envelope } from './transforms/envelope.js';
+import { injectJunk } from './transforms/junk.js';
+import { cffPass } from './transforms/cff.js';
 import { compileFunction, canVmCompile, VmUnsupported } from './vm/compile.js';
 import { emitChunk } from './vm/emit.js';
 
@@ -144,12 +149,29 @@ export function protect(src, opts = {}) {
   const hex = Math.floor(rand() * 0xfffff).toString(36);
   const decoderName = `_s${hex}`;
 
-  /* 3. strings + const — SKIP VM-eligible bodies (literals go via K pool) */
+  /* 2.5 junk: opaque dead code (standard+max) — before strings/const so its
+        literals get encrypted/mangled too; skips VM-eligible subtrees */
+  let junkStats = { count: 0, guards: 0 };
+  if (profile !== 'lite') junkStats = injectJunk(ast, seed, vmSet);
+
+  /* 3a. strings — SKIP VM-eligible bodies (literals go via K pool) */
   const st = encryptStrings(ast, seed, decoderName, vmSet);
+
+  /* 3c. opaque constants (incl. junk numbers) */
   const ct = opaqueConstants(ast, seed, vmSet);
 
-  /* 4. rename whole body (VM nodes included → fresh params/paths) */
+  /* 4. rename locals (whole AST, incl. VM bodies — compile after rename) */
   renameLocals(ast, seed);
+
+  /* 4.5. control-flow flattening (standard+max) — AFTER rename: every
+     local has a unique fresh name, so hoisting can never rebind a
+     reference; `_st`/`_s` cannot collide with rename's naming styles or
+     the `_s<hex>` decoder. AFTER const: state ids come out mangled. */
+  let cffStats = { flattened: 0, skipped: 0, segments: 0 };
+  if (profile !== 'lite') {
+    const vmBodies = new Set(vmTargets.map((t) => t.fn.body));
+    cffStats = cffPass(ast, seed, vmBodies);
+  }
 
   /* 5. compile VM targets (post-rename names) */
   const compiled = [];
@@ -239,6 +261,10 @@ export function protect(src, opts = {}) {
       vmFunctions: compiled.length,
       vmSkipped,
       vmInstructions: vmInstr,
+      junk: junkStats.count,
+      cff: cffStats.flattened,
+      cffSkipped: cffStats.skipped,
+      cffSegments: cffStats.segments,
       renamed: true,
       ms: Date.now() - t0,
       buildId,

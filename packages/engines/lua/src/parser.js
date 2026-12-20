@@ -164,11 +164,14 @@ export function parse(src) {
       if (p.str !== undefined) {
         if (p.str.length) parts.push({ type: 'String', value: p.str });
       } else {
-        const sub = parse(p.exprSrc); // sub-chunk: must be a single expr statement
-        if (sub.body.length !== 1 || sub.body[0].type !== 'ExprStat') {
+        // parse as an expression via `return (...)` — bare expressions are
+        // not valid statements, so a plain sub-chunk parse would fail
+        const sub = parse(`return (${p.exprSrc})`);
+        if (sub.body.length !== 1 || sub.body[0].type !== 'Return'
+            || sub.body[0].exprs.length !== 1) {
           err('interpolation { } must contain a single expression', tok);
         }
-        let e = sub.body[0].expr;
+        let e = sub.body[0].exprs[0];
         if (p.spec) {
           e = { type: 'Call', fn: { type: 'Index', obj: { type: 'Name', name: 'string' }, key: { type: 'String', value: 'format' } }, args: [
             { type: 'String', value: '%' + p.spec }, e,
@@ -356,9 +359,14 @@ export function parse(src) {
         body.push({ type: 'Local', names, exprs, line: t.line });
         continue;
       }
-      // Luau type declarations — parse & discard (kept as no-op marker for stats)
-      if ((atKw('type') || (atKw('export') && peek(1).type === 'kw' && peek(1).value === 'type'))) {
-        const isExport = atKw('export');
+      // Luau type declarations — SOFT keywords: `type`/`export` stay usable
+      // as ordinary identifiers (type(x) calls, local type = ...). Detect
+      // statement-start patterns: `type NAME ...` / `export type ...`.
+      const isTypeDecl = at('name') && t.value === 'type' && peek(1).type === 'name';
+      const isExportType = at('name') && t.value === 'export'
+        && peek(1).type === 'name' && peek(1).value === 'type';
+      if (isTypeDecl || isExportType) {
+        const isExport = isExportType;
         if (isExport) next();
         next(); // type
         expect('name', undefined, 'type name');

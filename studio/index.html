@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>FoxForge Local Studio — Lua/Luau Obfuscator</title>
+  <link rel="stylesheet" href="/style.css" onerror="this.remove()" />
+    <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header>
+    <h1>🦊 FoxForge Local Studio</h1>
+    <span class="badge">100% LOCAL — SOURCE NEVER LEAVES THIS MACHINE</span>
+    <span class="sub">Lua / Luau obfuscation workbench · server binds <code>127.0.0.1</code> only · no network calls, no telemetry, no persistence — your code is processed in memory and discarded.</span>
+  </header>
+  <main>
+    <section class="panel">
+      <h2>Input — drop a .lua / .luau file or paste</h2>
+      <div id="drop">⬆ Drop file here, or click to choose (.lua / .luau)</div>
+      <input type="file" id="file" accept=".lua,.luau,.txt" hidden />
+      <textarea id="src" spellcheck="false" placeholder="-- paste Lua / Luau source here&#10;print('hello fox')"></textarea>
+      <div class="controls">
+        <label>Profile
+          <select id="profile">
+            <option value="standard" selected>standard — strings + CFF + junk + rename + integrity</option>
+            <option value="max">max — everything + VM bytecode</option>
+            <option value="lite">lite — fast (strings + rename + integrity)</option>
+          </select>
+        </label>
+        <label>Seed <input type="text" id="seed" placeholder="random" /></label>
+        <button id="go">⚡ Obfuscate</button>
+        <span class="hint" id="filename"></span>
+      </div>
+    </section>
+    <section class="panel">
+      <h2>Output</h2>
+      <textarea id="out" readonly placeholder="protected output appears here…"></textarea>
+      <div class="controls">
+        <button id="dl" class="ghost" disabled>⬇ Download</button>
+        <button id="copy" class="ghost" disabled>⧉ Copy</button>
+        <span class="hint">runs entirely in this tab →127.0.0.1 loopback</span>
+      </div>
+      <div class="stats" id="stats">idle</div>
+    </section>
+  </main>
+  <script src="/app.js"></script>
+</body>
+</html>

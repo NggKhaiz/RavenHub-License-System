@@ -28,14 +28,19 @@ const BINOP_PREC = {
 };
 
 export function printChunk(chunk, indent = '') {
-  return chunk.body.map((s) => printStat(s, indent)).filter(Boolean).join('');
+  // depth MUST stay numeric: `'' + 1` in JS is the STRING '1', and a long
+  // digit-string coerces to an astronomically large Number in
+  // String.repeat → RangeError on deep ASTs (found by the luaprotect fuzz).
+  const d = typeof indent === 'number' ? indent : 0;
+  return chunk.body.map((s) => printStat(s, d)).filter(Boolean).join('');
 }
 
 function ind(s, depth) { return s.split('\n').map((l, i) => (i === 0 ? l : '  '.repeat(depth) + l)).join('\n'); }
 
 function printBlock(body, depth) {
   if (!body.length) return '';
-  return body.map((s) => printStat(s, depth)).filter(Boolean).join('');
+  const d = typeof depth === 'number' ? depth : (parseInt(depth, 10) || 0);
+  return body.map((s) => printStat(s, d)).filter(Boolean).join('');
 }
 
 function printStat(s, depth) {
