@@ -12,6 +12,12 @@ services:
       # set before real deployments:
       # FF_SECRET: change-me
       # FED_SECRET / FED_* for MODE=node federation
+      # Telegram bot (embedded — docs/BOT.md); token set → bot starts in-process
+      # TELEGRAM_BOT_TOKEN: "123456789:AA..."
+      # TELEGRAM_ADMIN_IDS: "111222333"
+      # FOXFORGE_ADMIN_USER: admin
+      # FOXFORGE_ADMIN_PASS: change-me
+      # FOXFORGE_ADMIN_TOTP_SECRET: ""   # only if admin has2FA
     volumes:
       - foxforge-data:/app/data
     restart: unless-stopped
