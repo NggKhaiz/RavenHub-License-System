@@ -74,7 +74,13 @@ function printStat(s, depth) {
       return out;
     }
     case 'FunctionStat': {
-      const head = s.path.join(s.isMethod ? ':' : '.');
+      // mixed paths: `function a.b:c()` → path ['a','b','c'] isMethod →
+      // must print `a.b:c` — joining the WHOLE path with one separator
+      // produced `a:b:c` (invalid; found by the luaprotect fuzz)
+      const p = s.path;
+      const head = p.length > 1
+        ? `${p.slice(0, -1).join('.')}${s.isMethod ? ':' : '.'}${p[p.length - 1]}`
+        : p[0];
       // methods print with `:` — leading `self` param is implicit
       const params = s.isMethod ? s.func.params.slice(1) : s.func.params;
       return `${pad}function ${head}(${params.map(printParam).join(', ')})\n${printBlock(s.func.body, depth + 1)}${pad}end\n`;

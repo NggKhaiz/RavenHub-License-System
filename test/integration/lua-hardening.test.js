@@ -400,6 +400,37 @@ describe('CFF internals', () => {
   });
 });
 
+describe('printer FunctionStat paths (mixed . and :)', () => {
+  test('roundtrip: method on nested table path prints a.b:c not a:b:c', () => {
+    const cases = [
+      'local t = { v = 1 }\nfunction t:get() return self.v end\nprint(t:get())',
+      'local W = { inner = {} }\nfunction W.inner:go() return "ok" end\nlocal w = { inner = setmetatable({}, { __index = W.inner }) }\nprint(w.inner:go())',
+      'local M = {}\nfunction M.util.id(x) return x end\nM.util = { id = function(x) return x * 2 end }\nprint(M.util.id(3))',
+      'local A = { b = {} }\nfunction A.b.c(x) return x + 1 end\nprint(A.b.c(4))',
+    ];
+    for (const src of cases) {
+      const printed = printChunk(parse(src));
+      assert.ok(!/function\s+\w+:\w+:/.test(printed), `double-colon path leaked: ${printed}`);
+      const a = runLua(src);
+      const b = runLua(printed);
+      assert.equal(b.ok, a.ok, `runtime disagreement: ${b.error || ''} vs ${a.error || ''}`);
+      assert.equal(b.output, a.output, `output mismatch for: ${src.slice(0, 60)}`);
+    }
+  });
+
+  test('protect (standard) keeps mixed-path methods working', () => {
+    const src = `
+      local W = { inner = {} }
+      function W.inner:go(n) return 'go' .. n end
+      function W.inner.helper(x) return x * 2 end
+      local w = { inner = setmetatable({}, { __index = W.inner }) }
+      print(w.inner:go('!'), W.inner.helper(21))
+    `;
+    equiv(src, 'standard');
+    equiv(src, 'max', { license: true });
+  });
+});
+
 describe('Luau syntax coverage (parse + print, no execution)', () => {
   test('interpolation, compound, continue, bitwise, floor-div, types', () => {
     const src = [
