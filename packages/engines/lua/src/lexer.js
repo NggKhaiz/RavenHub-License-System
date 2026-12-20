@@ -15,6 +15,7 @@ const OPERATORS = [
   '+=', '-=', '*=', '/=', '%=', '^=', '..=',
   '//', '+', '-', '*', '/', '%', '^', '#', '<', '>', '=', '(', ')', '{', '}',
   '[', ']', ';', ':', ',', '.', '@', '?',
+  '&', '|', '~', // Luau bitwise: and/or/xor (binary); '~' also unary not
 ];
 OPERATORS.sort((a, b) => b.length - a.length);
 

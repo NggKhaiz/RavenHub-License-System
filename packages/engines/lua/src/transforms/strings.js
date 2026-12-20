@@ -39,6 +39,7 @@ export function xorEncode(plaintext, seed, slot) {
 
 export const decoderSource = (seed, name = '_S') => `
 local _sd = ${seed}
+local _m = {}
 local function _bx(a, b)
   local r, v = 0, 1
   for _ = 1, 8 do
@@ -51,19 +52,29 @@ local function _bx(a, b)
   return r
 end
 local function ${name}(ct, n)
+  local hit = _m[n]
+  if hit ~= nil then return hit end
   local out = {}
   for i = 1, #ct do
     local x = (_sd + n * 131 + i * 197) % 256
     x = (x * 31 + 7) % 256
     out[i] = string.char(_bx(ct:byte(i), x))
   end
-  return table.concat(out)
+  local s = table.concat(out)
+  _m[n] = s
+  return s
 end
 `;
 
 /**
  * Replace string literals with _S(...) calls; prepend decoder decls.
  * Skips: Index keys (field access), table-constructor hash keys.
+ *
+ * Slots MUST be unique per occurrence: the decoder memoizes plaintext per
+ * slot (decode-once cache — hot loops decode once, then table lookup), so
+ * two different ciphertexts sharing a slot would corrupt each other.
+ * Slot ranges: (counter * 8) + [0..6] → disjoint blocks [8..14], [16..22]…
+ * (reserved regions: envelope ≈ 900000–999991, VM K-pool ≥ 2000000).
  */
 export function encryptStrings(chunk, seed, decoderName = '_S', skipSet = null) {
   const rand = mulberry32(seed ^ 0x5eed);
@@ -78,7 +89,7 @@ export function encryptStrings(chunk, seed, decoderName = '_S', skipSet = null) 
       case 'String': {
         if (opts.skipString) return e;
         count++;
-        const s = ++slot + Math.floor(rand() * 7); // sparse unique slots
+        const s = (++slot) * 8 + Math.floor(rand() * 7); // disjoint unique slots
         const ct = xorEncode(e.value, seed, s);
         // represent ct as binary-safe Lua string via placeholder node:
         // printer will emit quoteString of latin1-decoded buffer

@@ -66,7 +66,7 @@ Load test thật: **API p95 ≤5ms · RSS ≤105–116MB · build không bao gi�
 ```bash
 npm install
 npm start                 # → http://localhost:5000/panel  (bootstrap admin lần đầu)
-npm test                  # unit + integration (407 tests: 404 pass / 3 skip)
+npm test                  # unit + integration (448 tests: 445 pass / 3 skip)
 npm run test:load         # budget gate §2.3 — p95/RSS/anti-stall
 npm run fuzz              # seeded fuzz §177 — canonical/keyfmt/cookie/hwid/crl/
                           #   envelope/ecdsa/aead/ecdh (crash → corpus + exit1)
@@ -119,6 +119,23 @@ secrets **tự sinh + seal** vào `data/secrets.json` (gắn Render Disk `/app/d
 để persist; thiếu disk = ephemeral → secrets mới mỗi deploy).
 
 > ⚠️ SQLite = 1 writer. Một instance mỗi volume.
+
+Chi tiết **free hosting không thẻ/không SMS** (Render · SnapDeploy ·
+Bonto · Bot-Hosting · GoDaddy zip · Cloudzyro …), **multi-server
+federation** và bẫy free-tier → [`docs/HOSTING.md`](docs/HOSTING.md).
+
+## 🏠 Local Studio — obfuscate local, source không rời máy
+
+Web UI trên `127.0.0.1` để kéo-thả `.lua/.luau` → protect (lite/standard/
+max) → tải về. Server **chỉ bind loopback**, từ chối peer không phải
+`127.0.0.1` + mọi cross-origin, **không log / không ghi disk / không
+outbound** — source vĩnh viễn ở trong máy bạn.
+
+```bash
+npm run studio              # → http://127.0.0.1:7331
+npm run studio:bundle       # → dist/foxforge-studio.mjs (~110KB, ZERO deps)
+node dist/foxforge-studio.mjs   #1 file tự chạy ở bất kỳ đâu có Node ≥22
+```
 
 ## 🤖 Telegram bot (quản lý qua chat)
 

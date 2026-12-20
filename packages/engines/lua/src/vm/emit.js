@@ -133,7 +133,8 @@ export function emitChunk(fns, { seed, decoderName = '_S' }) {
 
   // ---- bytecode + K tables (encoded) ----
   const parts = [];
-  for (const f of fns) {
+  for (let fIdx = 0; fIdx < fns.length; fIdx++) {
+    const f = fns[fIdx];
     const { code, K, nregs } = f.compiled;
     const words = [];
     for (const [op, A, B, C] of code) {
@@ -144,8 +145,10 @@ export function emitChunk(fns, { seed, decoderName = '_S' }) {
       words.push(map[op], A, B, C);
     }
     const { s0, es } = encodeWords(words, seed + f.salt);
-    // K strings encrypted via chunk decoder (zero plaintext); numbers opaque
-    let kSlot = 700000 + f.salt;
+    // K strings encrypted via chunk decoder (zero plaintext); numbers opaque.
+    // Slot region ≥ 2_000_000: disjoint from use-site slots (< 900000) and
+    // the envelope watermark (900000–999991) — the decoder memoizes per slot.
+    let kSlot = 2000000 + fIdx * 1000000;
     const kLua = '{' + K.map((k) => {
       if (k.kind === 's') {
         const ct = xorEncode(String(k.val), seed, kSlot);
