@@ -300,7 +300,8 @@ describe('junk pass', () => {
     `;
     const { code, stats } = protect(src, { seed: SEED, profile: 'standard' });
     assert.ok(stats.junk >= 1, 'junk must be injected');
-    // junk guard: (_oz - _oz) ~= … — const-mangled but still0 ~= 0
+    // junk guard: (_oz*_oz + _oz) % 2 == 1 — oz(oz+1) always even → false;
+    // const-mangled numbers keep the identity exact (values preserved)
     assert.ok(code.includes('_oz'), 'guard must reference _oz');
     const a = runLua(src);
     const b = runLua(code);
@@ -544,7 +545,11 @@ describe('CFF block coverage (PLAN-FINAL §B1)', () => {
       assert.equal(d.body[1].type, 'Assign', 'body[1] = _st := nil');
       assert.equal(d.body[1].targets[0].name, '_st');
       assert.equal(d.body[2].type, 'If', 'body[2] = state dispatch');
-      assert.equal(d.body[2].clauses[0].cond.left.name, '_s');
+      // A5: conditions are opaque `_dp(_s, id, k)` calls (≡ _s == id)
+      const cond = d.body[2].clauses[0].cond;
+      assert.equal(cond.type, 'Call', 'cond must be the opaque _dp call');
+      assert.equal(cond.args[0].name, '_s', 'first arg = state var');
+      assert.ok(/^_dp/.test(cond.fn.name), `helper name, got ${cond.fn.name}`);
     }
   });
 

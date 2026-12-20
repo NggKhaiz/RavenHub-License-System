@@ -60,6 +60,15 @@ export function adminRoutes({ config, license, audit, rateAdmin, db }) {
     } catch (e) { next(e); }
   });
 
+  // Free-claim ("get key") toggle — owner decides which apps hand out
+  // learner keys; modes off|open, fail-closed default, fully audited.
+  r.post('/apps/:slug/free-claim', json('4kb'), (req, res, next) => {
+    try {
+      const { mode } = req.body || {};
+      res.json(license.setFreeClaim({ slug: req.params.slug, mode }));
+    } catch (e) { next(e); }
+  });
+
   r.get('/keys', (req, res, next) => {
     try {
       const limit = Math.min(parseInt(req.query.limit, 10) || 200, 500);

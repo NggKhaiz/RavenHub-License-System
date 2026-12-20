@@ -16,6 +16,7 @@ import { encryptStrings, decoderSource } from '../../packages/engines/lua/src/tr
 import { opaqueConstants, OPAQUE_LOCAL } from '../../packages/engines/lua/src/transforms/const.js';
 import { envelope } from '../../packages/engines/lua/src/transforms/envelope.js';
 import { protect } from '../../packages/engines/lua/src/protect.js';
+import { emitChunk } from '../../packages/engines/lua/src/vm/emit.js';
 
 const ROOT = path.resolve(fileURLToPath(new URL('.', import.meta.url)), '../..');
 const CORPUS = path.join(ROOT, 'test/corpus/lua');
@@ -102,10 +103,13 @@ describe('transforms: strings + const + rename + envelope', () => {
   test('integrity tamper → limbo (no original output)', () => {
     const src = "print('hello fox')\n";
     const good = protect(src, { seed: 0xC0FFEE, buildId: 't2', profile: 'max' }).code;
-    const slotRe = /(_s[0-9a-z]+\((?:"(?:[^"\\]|\\.)*",\s*))(\d+)(\))/;
-    assert.match(good, slotRe, 'envelope watermark decode slot must exist');
-    const tampered = good.replace(slotRe, (m, head, slot, tail) =>
-      `${head}${parseInt(slot, 10) + 1}${tail}`);
+    // max output = xor+base64 payload behind the license gate; the wrapper's
+    // integrity hash makes ANY payload-byte tamper fall into limbo (was:
+    // envelope watermark slot+1 — now the envelope itself lives in the blob)
+    const m = good.match(/"([A-Za-z0-9+/=]{80,})"/);
+    assert.ok(m, 'payload blob must exist');
+    const flipped = (m[1][0] === 'A' ? 'B' : 'A') + m[1].slice(1);
+    const tampered = good.replace(m[1], flipped);
     assert.notEqual(tampered, good, 'tamper must change code');
     const lic = '_G._FF_LIC = 1\n';
     const ok = runLua(lic + good);
@@ -139,18 +143,18 @@ describe('VM (profile=max)', () => {
       `must not leak output, got: ${gated.output}`);
   });
 
-  test('tampered bytecode → rejected (bad opcode / no output)', () => {
+  test('tampered payload → rejected (bad decode / no correct answer)', () => {
     const src = 'local function c(n) return n + 1 end print(c(41))';
     const { code } = protect(src, { seed: SEED, profile: 'max' });
-    // corrupt a digit inside the bc blob
-    const m = code.match(/local __ff0__B = \{(\d+),(\d+)/);
-    assert.ok(m, 'bc blob not found');
-    const corrupted = code.replace(
-      `local __ff0__B = {${m[1]},${m[2]}`,
-      `local __ff0__B = {${m[1]},${(parseInt(m[2], 10) + 7) % 65521}`
-    );
+    // corrupt the payload DECODE SLOT (was: a digit inside the bc blob —
+    // the bc blob now lives inside the payload). Wrong keystream → garbage
+    // source → integrity hash mismatch → deterministic limbo.
+    const m = code.match(/,\s*(5\d{5})\s*\)/);
+    assert.ok(m, 'payload slot not found');
+    const corrupted = code.replace(`, ${m[1]})`, `, ${parseInt(m[1], 10) + 1})`);
+    assert.notEqual(corrupted, code, 'corruption must change code');
     const r = runLua('_FF_LIC = 1\n' + corrupted);
-    // runtime error (bad opcode / garbage ops) or wrong output — never the right answer
+    // limbo (no output) or a runtime error — never the right answer
     if (r.ok) assert.notEqual(r.output.trim(), '42', 'must not compute correct result');
     else assert.ok(r.error.length > 0);
   });
@@ -166,13 +170,43 @@ describe('VM (profile=max)', () => {
     assert.equal(runLua('_FF_LIC = 1\n' + b).output, orig.output);
   });
 
-  test('anti-deobf: no static opcode table, no classic string-array', () => {
+  test('anti-deobf: raw max output exposes zero structure', () => {
     const { code } = protect(read('tables.lua'), { seed: SEED, profile: 'max' });
-    // dispatch must be an if/elseif chain, not a table literal mapping ids→fns
-    assert.ok(/elseif op == \d+ then/.test(code), 'dispatch chain missing');
+    // the WHOLE program (dispatch, K tables, literals) lives inside an
+    // xor+base64 payload that only the license gate ever decodes
+    assert.match(code, /_FF_LIC == 1/, 'outer license gate missing');
+    assert.match(code, /"([A-Za-z0-9+/=]{80,})"/, 'payload blob missing');
+    // nothing readable in the clear: no dispatch, no table-literal opcode map,
+    // no classic string-array (base64 alphabet has no spaces, so these
+    // patterns cannot match inside the blob either)
+    assert.ok(!/elseif op ==/.test(code), 'dispatch chain leaked');
     assert.ok(!/local\s+\w+\s*=\s*\{\s*\[\d+\]\s*=/.test(code), 'static opcode table found');
-    // no central string-array decoder over a table of ciphertexts
     assert.ok(!/local\s+\w+\s*=\s*\{\s*"[^"]*",\s*"[^"]*",\s*"[^"]*"/.test(code), 'string-array found');
+  });
+});
+
+describe('VM dispatch (emitChunk)', () => {
+  test('BST interval dispatch — random-pivot tree, not a linear chain', () => {
+    const fns = [{ name: 'f0', salt: 13, compiled: { code: [[0, 0, 0, 0]], K: [], nregs: 4 } }];
+    const { runtime } = emitChunk(fns, { seed: 0xBEEF });
+    assert.match(runtime, /if op <= \d+ then/, 'BST interior node missing');
+    assert.doesNotMatch(runtime, /elseif op ==/, 'linear if/elseif chain leaked');
+    assert.match(runtime, /local function _bad/, 'hoisted leaf fallback missing');
+    assert.match(runtime, /else _bad\(op\) end/, 'leaves must fall through to _bad(op)');
+  });
+
+  test('BST dispatch executes: LOADK+RET through the tree, license-gated', () => {
+    // tiny compiled fn: LOADK R[1]=K[1]; RET R[1]  (canonical op ids)
+    const fns = [{ name: 'f0', salt: 13, compiled: { code: [[0, 1, 0, 0], [27, 1, 2, 0]], K: [{ kind: 'f', val: 42 }], nregs: 4 } }];
+    const { runtime, parts } = emitChunk(fns, { seed: 0xBEEF });
+    const src = parts + runtime + 'local r = _vm({0,0,0,0}, f0__K, f0__B)\nif r then print(r) end\n';
+    const out = runLua('_G._FF_LIC = 1\n' + src);
+    assert.ok(out.ok, out.error);
+    assert.equal(out.output.trim(), '42');
+    // without license → _vm returns nil → limbo (no output)
+    const off = runLua(src);
+    assert.ok(off.ok, off.error);
+    assert.equal(off.output.trim(), '');
   });
 });
 

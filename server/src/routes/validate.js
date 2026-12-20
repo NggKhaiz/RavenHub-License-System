@@ -13,7 +13,10 @@ export function validateRoutes({ config, license, rateValidate }) {
   // Failed-outcome budget: brute-forcing keys costs rate-limited attempts even
   // when total request volume stays under the general validate budget.
   const rateKeyFail = createRateLimiter({ limitPerMin: 15 });
-  r.stop = () => rateKeyFail.stop();
+  // Free-claim anti-farm: sliding window per IP (new key every claim, so the
+  // cap bounds issuance rate; idempotent re-claims still cost a token).
+  const rateClaim = createRateLimiter({ limitPerMin: 6 });
+  r.stop = () => { rateKeyFail.stop(); rateClaim.stop(); };
 
   const onFail = (req, res, e, next) => {
     const chk = rateKeyFail.check(`kf:${ipOf(req)}`);
@@ -78,6 +81,30 @@ export function validateRoutes({ config, license, rateValidate }) {
       res.json(license.keylessActivate({ slug, hwid }));
     } catch (e) { onFail(req, res, e, next); }
   });
+
+  // Free "get key" claim (learner tier; per-app opt-in `free_claim=open`).
+  // Owner-safe: budget + per-IP window + json body cap + full audit.
+  const claimLimit = (req, res, next) => {
+    const chk = rateClaim.check(`cl:${ipOf(req)}`);
+    if (!chk.ok) {
+      res.setHeader('Retry-After', String(chk.retryAfterSec));
+      res.status(429).json({ error: 'RATE_LIMITED' });
+      return;
+    }
+    next();
+  };
+  const claim = (req, res, next) => {
+    const t0 = process.hrtime.bigint();
+    res.on('finish', () => logOp('claim', Number(process.hrtime.bigint() - t0) / 1e6, {
+      status: res.statusCode, slug: String(req.body?.slug || '').slice(0, 32),
+    }));
+    try {
+      const { slug, hwid } = req.body || {};
+      res.json(license.claimFreeKey({ slug, hwid, ip: ipOf(req) }));
+    } catch (e) { next(e); }
+  };
+  r.post('/v1/keys/claim', budget, claimLimit, express.json({ limit: config.limits.jsonBodyBytes }), claim);
+  r.post('/v1/claim', budget, claimLimit, express.json({ limit: config.limits.jsonBodyBytes }), claim); // short alias
 
   // public key of an app (clients pin this — safe to expose)
   r.get('/v1/public-key/:slug', budget, (req, res, next) => {

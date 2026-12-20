@@ -19,7 +19,10 @@ public struct CRLRevision: Codable, Sendable, Equatable {
 }
 
 public enum RavenCRL {
-    public static let purpose = "crl"
+    /// XOR-obfuscated ("crl" @ key 0x3C) — no plaintext literal in binary.
+    public static let purpose = Obf.d([95, 79, 82], key: 0x3C)
+    /// XOR-obfuscated "FF1|" @ key 0xA5 (parity with RavenHub.domainPrefix).
+    static let domainPrefix = Obf.d([227, 226, 150, 218], key: 0xA5)
     private static let reasons: Set<String> = ["revoked", "expired", "compromised"]
 
     /// sha256(full key) → first 8 bytes as lowercase hex (parity keyHashOf).
@@ -86,7 +89,7 @@ public enum RavenCRL {
             "entries": entriesDigest(rev.entries),
         ]
         guard let canon = try? RavenHub.canonical(payload) else { return false }
-        let domain = "FF1|\(purpose)|\(canon)"
+        let domain = "\(domainPrefix)\(purpose)|\(canon)"
         // CryptoKit hashes the domain bytes with SHA-256 internally —
         // same prehash contract as the Node/Go signers.
         return publicKey.isValidSignature(signature, for: Data(domain.utf8))

@@ -218,4 +218,10 @@ export function migrate(db) {
   if (!appCols.some((c) => c.name === 'keyless')) {
     db.exec("ALTER TABLE apps ADD COLUMN keyless TEXT NOT NULL DEFAULT 'off'");
   }
+  // Free-claim ("get key" for learners): per-app opt-in, fail-closed 'off'.
+  // Owner economics: claim only works when the owner opens it; keys are
+  // daily / 1-device / HWID-bound / revocable / rate-limited (see license.js).
+  if (!appCols.some((c) => c.name === 'free_claim')) {
+    db.exec("ALTER TABLE apps ADD COLUMN free_claim TEXT NOT NULL DEFAULT 'off'");
+  }
 }

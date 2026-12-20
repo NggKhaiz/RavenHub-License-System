@@ -2,8 +2,9 @@
  * FoxForge VM emitter — compileFunction() output → Lua source.
  *
  * Per-build uniqueness (§3.2/3.3):
- *  - opcode IDs shuffled per seed → dispatch if-chain structurally unique,
- *    no static opcode table to read
+ *  - opcode IDs shuffled per seed → BST interval dispatch (random pivot over
+ *    sorted ids) structurally unique per build, O(log n), no static opcode
+ *    table and no linear if/elseif reading order to follow
  *  - bytecode words additive-encoded with rolling state (order-dependent);
  *    decoded once per function entry, cached on the blob table
  *  - license gate at _vm entry: without _FF_LIC == 1 → silent nil (limbo),
@@ -240,21 +241,31 @@ export function emitChunk(fns, { seed, decoderName = '_S' }) {
   add(OP.MOVER, 'for i = 0, _mr - 1 do R[A + i] = R[B + i] end');
   add(OP.ADJMR, '_mr = _mr + A');
 
-  // shuffle dispatch order (per-build structural uniqueness)
+  // BST dispatch (Luraph-style interval tree): random-pivot binary search
+  // over sorted opcode ids — per-build tree shape, O(log n) lookup, and the
+  // classic linear if/elseif chain (the deobf reading order) is gone.
+  // Unknown ids fall through every `<=` test to a leaf and hit _bad(op).
   const rand = mulberry32(seed ^ 0xd15c);
-  for (let i = stmts.length - 1; i > 0; i--) {
-    const j = Math.floor(rand() * (i + 1));
-    [stmts[i], stmts[j]] = [stmts[j], stmts[i]];
-  }
-  const dispatch = stmts.map((s, i) => {
-    const kw = i === 0 ? 'if' : 'elseif';
-    return `      ${kw} op == ${map[s.canonical]} then ${s.body}`;
-  }).join('\n');
+  const entries = stmts
+    .map((s) => ({ id: map[s.canonical], body: s.body }))
+    .sort((a, b) => a.id - b.id);
+  const build = (lo, hi) => {
+    if (lo === hi) {
+      const e = entries[lo];
+      return `if op == ${e.id} then ${e.body} else _bad(op) end`;
+    }
+    const pi = lo + Math.floor(rand() * (hi - lo)); // pivot ∈ [lo, hi-1]
+    return `if op <= ${entries[pi].id} then ${build(lo, pi)} else ${build(pi + 1, hi)} end`;
+  };
+  const dispatch = `      ${build(0, entries.length - 1)}`;
 
   const runtime = `
 local _unp = unpack or table.unpack
 local function _c(fn, ...)
   return { n = select('#', ...), ... }
+end
+local function _bad(o)
+  error('vm: bad opcode ' .. tostring(o))
 end
 local _lic = (_G and _G._FF_LIC == 1)
 local _SEED = ${seed} % ${M}
@@ -280,9 +291,6 @@ local function _vm(R, K, bce)
     local C = bc[pc + 3]
     pc = pc + 4
 ${dispatch}
-    else
-      error('vm: bad opcode ' .. tostring(op))
-    end
   end
 end
 `;

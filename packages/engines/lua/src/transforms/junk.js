@@ -120,18 +120,26 @@ function mkJunkBody(rand, tag) {
 }
 
 function mkGuard(body) {
-  // (_oz - _oz) ~= 0   → always false for numeric _oz
+  // Opaque parity guard: (_oz*_oz + _oz) % 2 == 1
+  // oz(oz+1) is even for EVERY integer oz → the guard is always false, but a
+  // deobfuscator must prove a number-theory identity to fold it — unlike
+  // (_oz-_oz)~=0 which collapses in a single step. Keeps the `_oz` pin.
+  const oz = () => ({ type: 'Name', name: '_oz' });
   return {
     type: 'If',
     clauses: [{
       cond: {
-        type: 'Binop', op: '~=',
+        type: 'Binop', op: '==',
         left: {
-          type: 'Binop', op: '-',
-          left: { type: 'Name', name: '_oz' },
-          right: { type: 'Name', name: '_oz' },
+          type: 'Binop', op: '%',
+          left: {
+            type: 'Binop', op: '+',
+            left: { type: 'Binop', op: '*', left: oz(), right: oz() },
+            right: oz(),
+          },
+          right: { type: 'Number', value: 2 },
         },
-        right: { type: 'Number', value: 0 },
+        right: { type: 'Number', value: 1 },
       },
       body,
     }],

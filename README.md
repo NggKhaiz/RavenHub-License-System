@@ -25,6 +25,12 @@ Dịch vụ **một người vận hành** (self-host, free forever): developer 
    fail-closed khi sai (client **không bao giờ** tự "mở" khi mất mạng — gate
    offline/online theo profile)
 3. Chạy trên **Render free / Docker free** vĩnh viễn
+4. **🆓 Get key (free tier cho người học)** — chủ app bật bằng
+   `POST /api/apps/<slug>/free-claim {"mode":"open"}` (hoặc bot
+   `/freectl <slug> on`), learner gọi `POST /v1/keys/claim {slug, hwid}` →
+   key **daily · 1 thiết bị · HWID-bind · idempotent** (claim lại trả cùng
+   key, không stacking) · **6 claim/ph/IP** · audit `key.claim` · thu hồi
+   bất cứ lúc nào — chi phí owner ≈ 0, hết hạn tự funnel sang key trả phí
 
 📄 Kế hoạch & bằng chứng benchmark: [`docs/REBUILD-PLAN.md`](docs/REBUILD-PLAN.md)
 🔐 Threat model + 12 lớp hardening: [`SECURITY.md`](SECURITY.md)

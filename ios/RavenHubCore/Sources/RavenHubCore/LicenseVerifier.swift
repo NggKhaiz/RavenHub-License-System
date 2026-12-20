@@ -35,7 +35,13 @@ public struct LicenseResponse: Codable, Sendable {
 }
 
 public enum RavenHub {
-    public static let purpose = "license-res"
+    /// XOR-obfuscated ("license-res" @ key 0x5A) — same value, no plaintext
+    /// literal in the binary (Protection.swift / Obf).
+    public static let purpose = Obf.d(
+        [54, 50, 59, 60, 48, 44, 57, 112, 32, 54, 35], key: 0x5A
+    )
+    /// XOR-obfuscated "FF1|" @ key 0xA5 — domain-separation prefix.
+    static let domainPrefix = Obf.d([227, 226, 150, 218], key: 0xA5)
 
     // MARK: - Canonical JSON (parity with packages/core/src/canonical.js)
 
@@ -126,8 +132,11 @@ public enum RavenHub {
         _ response: LicenseResponse,
         appSlug: String,
         deviceHWID: String? = nil,
-        now: Date = Date()
+        now: Date = Date(),
+        strict: Bool = false
     ) throws {
+        // opt-in fail-closed protection gate (debugger / jailbreak / KAT)
+        if strict { try Protection.assertSecure() }
         guard response.valid else { throw LicenseError.malformedPayload }
         guard response.payload.v >= 1 else {
             throw LicenseError.unsupportedVersion(response.payload.v)
@@ -143,7 +152,7 @@ public enum RavenHub {
         } catch {
             throw LicenseError.malformedPayload
         }
-        let domain = "FF1|\(purpose)|\(canon)"
+        let domain = "\(domainPrefix)\(purpose)|\(canon)"
 
         // key: P-256 from SPKI — fixtures/servers may ship PEM or raw base64
         guard let pubData = decodeSPKI(response.pub),

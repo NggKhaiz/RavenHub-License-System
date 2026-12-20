@@ -62,6 +62,7 @@ TELEGRAM_ADMIN_IDS=111 FOXFORGE_ADMIN_USER=admin FOXFORGE_ADMIN_PASS=... npm run
 | `/apps` | danh sách app |
 | `/keys [slug] [limit]` | danh sách key (mặc định25, max100) |
 | `/gen <slug> [expiry] [count] [note]` | cấp key — expiry: `hourly\|daily\|weekly\|monthly\|lifetime` (mặc định `monthly`), count1..100 |
+| `/freectl <slug> on\|off` | bật/tắt free-claim (learner get-key: `POST /v1/keys/claim`, key daily 1-device HWID-bound, 6 claim/ph/IP) |
 | `/revoke <id> confirm` | thu hồi (bắt buộc `confirm`) |
 | `/suspend <id>` | tạm dừng (hoàn tác được) |
 | `/activate <id>` | bật lại |

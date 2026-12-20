@@ -95,6 +95,15 @@ def('gen', 'issue key(s)', '/gen <slug> [expiry] [count] [note]', async ({ api, 
   return fmtCreated(data.created);
 });
 
+def('freectl', 'toggle free claim (learner get-key) on/off', '/freectl <slug> on|off', async ({ api, args }) => {
+  const slug = slugArg(args[0]);
+  const mode = args[1];
+  if (mode !== 'on' && mode !== 'off') throw new UsageError('usage: /freectl <slug> on|off');
+  const data = await api.post(`/api/apps/${slug}/free-claim`, { mode: mode === 'on' ? 'open' : 'off' });
+  const state = data.freeClaim === 'open' ? 'OPEN — learners can POST /v1/keys/claim' : 'OFF';
+  return `🆓 free claim ${state} (${slug})`;
+});
+
 def('revoke', 'revoke a key (needs confirm)', '/revoke <id> confirm', async ({ api, args }) => {
   const id = idArg(args[0]);
   if (args[1] !== 'confirm') throw new UsageError(`revoke is permanent — run: /revoke ${id} confirm`);

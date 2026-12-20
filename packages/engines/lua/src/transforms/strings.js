@@ -40,6 +40,7 @@ export function xorEncode(plaintext, seed, slot) {
 export const decoderSource = (seed, name = '_S') => `
 local _sd = ${seed}
 local _m = {}
+local _C
 local function _bx(a, b)
   local r, v = 0, 1
   for _ = 1, 8 do
@@ -54,11 +55,15 @@ end
 local function ${name}(ct, n)
   local hit = _m[n]
   if hit ~= nil then return hit end
+  if not _C then
+    _C = {}
+    for i = 0, 255 do _C[i] = string.char(i) end
+  end
   local out = {}
   for i = 1, #ct do
     local x = (_sd + n * 131 + i * 197) % 256
     x = (x * 31 + 7) % 256
-    out[i] = string.char(_bx(ct:byte(i), x))
+    out[i] = _C[_bx(ct:byte(i), x)]
   end
   local s = table.concat(out)
   _m[n] = s
