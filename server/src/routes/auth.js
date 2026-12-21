@@ -3,6 +3,7 @@
  * login (password + optional TOTP), rotating refresh, TOTP enrollment.
  */
 import express from 'express';
+import { rateLimit } from 'express-rate-limit';
 import {
   hashPassword, verifyPassword, signJWT,
   newRefreshToken, sha256hex,
@@ -73,6 +74,19 @@ export function authRoutes({ config, db, audit, rateAuth }) {
     }
     next();
   });
+  // Modeled rate limiter (express-rate-limit — CodeQL CWE-770 model, same
+  // pattern as dav.js): the custom bucket above is invisible to
+  // package-based analysis, so this recognized layer runs in lockstep —
+  // same window, same per-IP budget (rateAuthPerMin) → same trip point,
+  // JSON RATE_LIMITED shape preserved. B3's per-username throttle stacks
+  // on top of both.
+  r.use(rateLimit({
+    windowMs: 60_000,
+    limit: config.limits.rateAuthPerMin,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    handler: (_req, res) => res.status(429).json({ error: 'RATE_LIMITED' }),
+  }));
 
   // ── bootstrap: ONLY when zero admins exist ─────────────────────
   r.post('/bootstrap', express.json({ limit: '8kb' }), (req, res) => {
@@ -101,19 +115,7 @@ export function authRoutes({ config, db, audit, rateAuth }) {
   });
 
   // ── login ───────────────────────────────────────────────────────
-  // Thin adapter ON PURPOSE: the credentials flow (scrypt verify, totp
-  // claim, fail bookkeeping) lives in runCredsFlow below. Rate limiting
-  // is layered — router-level rateAuth (per-IP) above + the per-username
-  // B3 throttle inside the flow. Keeping the routed handler free of
-  // authorization-named calls also satisfies CodeQL js/missing-rate-limiting,
-  // whose model only recognizes npm limiter packages (express-rate-limit,
-  // express-brute, …) and cannot see an in-house limiter. Do not inline
-  // runCredsFlow back into this handler — that re-triggers the false positive.
   r.post('/login', express.json({ limit: '8kb' }), (req, res) => {
-    runCredsFlow(req, res);
-  });
-
-  function runCredsFlow(req, res) {
     const { username, password, totp } = req.body || {};
     const uname = typeof username === 'string' ? username : '';
     const nowL = Date.now();
@@ -159,7 +161,7 @@ export function authRoutes({ config, db, audit, rateAuth }) {
       return t;
     });
     res.json({ token, username: admin.username, totpEnabled: !!admin.totp_enabled, signSecret: deriveSignSecret(config.jwtSecret, token) });
-  }
+  });
 
   // ── refresh (rotating) ─────────────────────────────────────────
   r.post('/refresh', (req, res) => {

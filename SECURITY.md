@@ -100,6 +100,7 @@ Mọi dependency mới phải được justify trong file này (tên, lý do, th
 | jsonwebtoken | JWT chuẩn | misconfig → đã set ttl/audience/checksum |
 | scrypt (node:crypto) | password KDF — built-in | — |
 | bytenode / javascript-obfuscator / esbuild | engine output (chỉ chạy server-side, output qua review) | build-time, không runtime server |
+| express-rate-limit | limiter ĐƯỢC CodeQL CWE-770 model nhận diện (custom bucket của mình thì không) — chạy lockstep với rateAuth (cùng window, cùng budget) trên router auth + `/dav`; zero-dep | patch-theo-dõi (npm audit CI) |
 
 Không thêm dependency cho "tiện lợi" — cryptography luôn dùng `node:crypto`.
 
