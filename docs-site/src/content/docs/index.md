@@ -12,7 +12,9 @@ to the [API reference](./api/).
 
 ## Getting started
 
-Two pieces ship in this repository:
+New here? The [setup guide](./setup/) walks from clone to a running
+server, panel, CLI and bot — prerequisites, first boot and the quality
+gates. Two pieces ship in this repository:
 
 - **Control server**: Node.js 20+ (or Bun), SQLite storage, zero external
   services. Redirects `/docs/` to this GitHub Pages site, serves the
