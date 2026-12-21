@@ -20,7 +20,7 @@ export function securityHeaders(req, res, next) {
   // /docs is a cross-origin redirect to GitHub Pages — no document is
   // served from this origin there, so no CSP is attached (a CSP on the
   // redirect could otherwise leak onto the Pages document).
-  if (req.path.startsWith('/panel') || req.path === '/' || req.path === '/login') {
+  if (req.path.startsWith('/panel') || req.path.startsWith('/site') || req.path === '/' || req.path === '/login') {
     res.setHeader(
       'Content-Security-Policy',
       "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"

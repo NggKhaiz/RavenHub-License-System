@@ -182,6 +182,7 @@ Chi tiết → [`docs/BOT.md`](docs/BOT.md).
 - **Đọc [`SECURITY.md`](SECURITY.md)** — threat model T1–T10 + 12 lớp hardening + checklist deploy.
 - Bí mật **không bao giờ** nằm trong git (`data/` + `.env` ignore); secrets seal AES-256-GCM.
 - ⚠️ Private key v1 từng lọt lịch sử git cũ → production: để server sinh identity mới (mặc định khi `data/` trống).
+- Vòng **MAX-HARDEN**: TOTP anti-replay · refresh-reuse kill-switch · login throttle theo username · CSP `/site` · production secret gate · Lua const 5-shape + hex · junk range-fact guards (xem SECURITY.md §2).
 
 ## Repo
 

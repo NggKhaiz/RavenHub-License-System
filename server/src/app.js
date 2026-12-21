@@ -98,10 +98,10 @@ export async function createApp(config) {
 
   // static panel (self-hosted, CSP set by securityHeaders)
   const panelDir = path.join(config.root, 'panel');
-  app.use('/panel', express.static(panelDir, { index: 'index.html', etag: true, maxAge: '5m' }));
+  app.use('/panel', express.static(panelDir, { index: 'index.html', etag: true, maxAge: '5m', dotfiles: 'ignore' }));
   // public landing (static, zero JS, CSP-compliant: style-src 'self')
   const siteDir = path.join(config.root, 'site');
-  app.use('/site', express.static(siteDir, { index: false, etag: true, maxAge: '5m' }));
+  app.use('/site', express.static(siteDir, { index: false, etag: true, maxAge: '5m', dotfiles: 'ignore' }));
   app.get('/', (req, res) => res.sendFile(path.join(siteDir, 'index.html')));
   // public docs live on GitHub Pages (Starlight, source docs-site/).
   // /docs and its subpaths 302 to the Pages URL, preserving the subpath.

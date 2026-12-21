@@ -47,6 +47,13 @@ reverse-engineer khách hàng), không phải script kiddie:
 | **Node revocation (P2)** | `DELETE /api/federation/nodes/:id` — secret chết ngay (pull →401) + audit `fed.revoke` nguyên tử | phase2 |
 | **Atomic audit pairs (P2)** | `db.tx()` — mutation + `audit.record` commit/rollback **cùng nhau** (15+ cặp: apps/keys/licenses/CRM/auth/fed/builds) — không còn "invisible actions" | phase2 |
 | **Constant-time chain (P2)** | audit verify so sánh prev/hash bằng `timingEqual` (không `!==` trên secret-derived) | phase2 |
+| **TOTP replay (MAX-HARDEN B1)** | `totpClaim` — 1 code = 1 login/timestep/tag · sai mã và replay không phân biệt được với client · step-up actions (setup/enable/password) giữ verify (đã có JWT) | auth-max |
+| **Refresh reuse kill-switch (B2)** | cookie đã rotation mà bị present lại → `revokeAll` cả session family + audit `auth.refresh-reuse` (OAuth-style) · panel **single-flight refresh** (concurrent 401 dùng chung1 lần quay) | auth-max |
+| **Login throttle theo username (B3)** | 10 fail / 10 phút / username → 429 + Retry-After + audit `auth.login-throttled` — trói1 account kể cả khi attacker đổi IP liên tục (IP rate vẫn chạy song song) | auth-max |
+| **Static hardening (B4)** | CSP cho `/site` (bỏ sót trước) · `dotfiles: 'ignore'` cho cả2 mount panel/site | auth-max ×2 |
+| **Production secret gate (B5)** | `NODE_ENV=production` mà env `JWT_SECRET`/`SESSION_PEPPER` < 32 ký tự → fail-closed boot (chỉ báo độ dài, không lộ giá trị) | auth-max |
+| **Lua const 5-shape + hex (A)** | 5-shape seeded add/sub mutation (chứa `/`-shape sẽ rò float5.0 trên5.3 → bị loại) · hex representation `0x…` cho hằng dương ≤0xFFFFFF · bound `2^53-128` · research: Prometheus/hercules/IronBrew3 | lua-maxshapes ×4 |
+| **Junk range-fact guards (A)** | parity + range-fact (`_oz ∈ [3,99]`) + never-while families · property-test mọi guard false với MỌI oz∈[3,99] · fix: `_oz` decl giờ emit cả khi nguồn không có số nguyên nào (trước: nil-arith crash) | lua-maxshapes ×3 |
 
 ## 3. Nguyên tắc bất biến
 

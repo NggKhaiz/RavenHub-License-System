@@ -2,16 +2,18 @@
  * Opaque dead-code injection (junk pass).
  *
  * Injects fake locals, fake functions and fake arithmetic guarded by an
- * ALWAYS-FALSE opaque predicate built from the `_oz` local:
+ * ALWAYS-FALSE opaque predicate built from the `_oz` local
+ * (PLAN-MAX-HARDEN A3 — seeded mix of families):
  *
- *   if (_oz - _oz) ~= 0 then   -- 0 ~= 0 → never executes (zero cost)
- *     local _j1 =1234 +567 *89
- *     ...
- *   end
+ *   parity:  (_oz*_oz + _oz) % 2 == 1   -- oz(oz+1) is even → never true
+ *   range:   _oz >= 100 / _oz < 3 / _oz > 99   -- oz ∈ [3,99] (protect.js
+ *            decls ct.oz = ((seed ^ 0x51ed) % 97) + 3) → always false
+ *   while:   while _oz >= 100 do … end  -- never loops (same range fact)
  *
- * The guard stays false no matter what `_oz` is (any number minus itself is
- * 0); when const-mangling runs afterwards the `0` operands become
- * (0+_oz)-_oz which also evaluates to0 → still false.
+ * Every variant is FALSE for the declared `_oz` value; when const-mangling
+ * runs afterwards the literals become (n+_oz)-_oz which also evaluate to
+ * n → still false. A deobfuscator must either prove a number-theory
+ * identity (parity) or recover the seed-range of `_oz` (range family).
  *
  * Runs BEFORE strings/const so junk literals also get encrypted/mangled and
  * BEFORE rename so junk locals get fresh names. Skips VM-eligible
@@ -119,32 +121,43 @@ function mkJunkBody(rand, tag) {
   return stmts;
 }
 
-function mkGuard(body) {
-  // Opaque parity guard: (_oz*_oz + _oz) % 2 == 1
-  // oz(oz+1) is even for EVERY integer oz → the guard is always false, but a
-  // deobfuscator must prove a number-theory identity to fold it — unlike
-  // (_oz-_oz)~=0 which collapses in a single step. Keeps the `_oz` pin.
+function mkFalseCond(rand) {
   const oz = () => ({ type: 'Name', name: '_oz' });
+  const num = (v) => ({ type: 'Number', value: v });
+  const bin = (op, l, r) => ({ type: 'Binop', op, left: l, right: r });
+  switch (Math.floor(rand() * 4)) {
+    case 0:
+      // parity: oz(oz+1) is even for EVERY integer oz → == 1 never holds.
+      // Folding needs a number-theory identity, not just a value lookup.
+      return bin('==',
+        bin('%',
+          bin('+', bin('*', oz(), oz()), oz()),
+          num(2)),
+        num(1));
+    case 1: return bin('>=', oz(), num(100)); // oz ≤ 99 → false
+    case 2: return bin('<', oz(), num(3));    // oz ≥ 3 → false
+    default: return bin('>', oz(), num(99));  // oz ≤ 99 → false
+  }
+}
+
+function mkGuard(body, rand) {
+  // Always-false If-guard: junk sits in the THEN branch (never executes).
   return {
     type: 'If',
-    clauses: [{
-      cond: {
-        type: 'Binop', op: '==',
-        left: {
-          type: 'Binop', op: '%',
-          left: {
-            type: 'Binop', op: '+',
-            left: { type: 'Binop', op: '*', left: oz(), right: oz() },
-            right: oz(),
-          },
-          right: { type: 'Number', value: 2 },
-        },
-        right: { type: 'Number', value: 1 },
-      },
-      body,
-    }],
+    clauses: [{ cond: mkFalseCond(rand), body }],
     elseBody: null,
   };
+}
+
+function mkGuardWhile(body, rand) {
+  // Never-entering While-guard (range family only): same zero-cost dead
+  // body, different statement shape for pattern-diversity.
+  const oz = () => ({ type: 'Name', name: '_oz' });
+  const num = (v) => ({ type: 'Number', value: v });
+  const cond = rand() < 0.5
+    ? { type: 'Binop', op: '>=', left: oz(), right: num(100) }
+    : { type: 'Binop', op: '<', left: oz(), right: num(3) };
+  return { type: 'While', cond, body };
 }
 
 /** collect every statement-list array in the AST (skipping VM subtrees) */
@@ -215,7 +228,8 @@ export function injectJunk(chunk, seed, skipSet = null) {
       let limit = body.findIndex((s) => s.type === 'Return');
       if (limit === -1) limit = body.length;
       const idx = Math.floor(rand() * (limit + 1));
-      body.splice(idx, 0, mkGuard(mkJunkBody(rand, ++tag)));
+      const junk = mkJunkBody(rand, ++tag);
+      body.splice(idx, 0, rand() < 0.3 ? mkGuardWhile(junk, rand) : mkGuard(junk, rand));
       count++;
       guards++;
     }
