@@ -181,6 +181,15 @@ export function loadConfig({ withIdentity = true } = {}) {
   // production hardening checks
   if (config.env === 'production') {
     if (ENV.PORT === undefined) { /* render injects PORT — ok */ }
+    // PLAN-MAX-HARDEN B5: env-provided secrets must be strong — fail-closed
+    // boot (secrets-file values are random32-byte hex → always pass).
+    // Never echo the value, only its length.
+    for (const name of ['JWT_SECRET', 'SESSION_PEPPER']) {
+      const v = ENV[name];
+      if (v !== undefined && v !== '' && String(v).length < 32) {
+        throw new Error(`${name} must be at least 32 characters when NODE_ENV=production (got ${String(v).length})`);
+      }
+    }
   }
 
   const { secrets, secretsFile } = loadSecrets(dataDir, withIdentity ? () => {

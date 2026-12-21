@@ -245,7 +245,11 @@ export function protect(src, opts = {}) {
   let astSection = '';
   {
     const bodyNodes = [];
-    if (ct.count > 0) {
+    // `_oz` is needed by const-wrapped literals AND by junk guards (parity +
+    // range families). A source with ≥4 statements but ZERO integer
+    // literals used to skip this decl while junk still injected `_oz`
+    // guards → nil arithmetic at runtime. Decl whenever either consumer ran.
+    if (ct.count > 0 || (junkStats && junkStats.guards > 0)) {
       bodyNodes.push({ type: 'Local', names: [OPAQUE_LOCAL], exprs: [{ type: 'Number', value: ct.oz }] });
     }
     if (envWrap) {

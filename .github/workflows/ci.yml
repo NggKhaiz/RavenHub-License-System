@@ -326,7 +326,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest]
+        # macos-15, NOT macos-latest: hosted arm64 capacity shortage leaves
+        # macos-latest jobs queued15m → cancelled with0 steps (community
+        # discussion #211885); macos-15 gets runners from a working pool.
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-15, windows-latest]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -395,7 +398,9 @@ jobs:
   # P8.6 / A — Swift SDK: canonical parity + offline ECDSA verify + tamper
   # gates. Fixture is produced by packages/core (cross-language contract).
   ios:
-    runs-on: macos-latest
+    # macos-15, NOT macos-latest: hosted arm64 capacity shortage cancels
+    # queued macos-latest jobs after15m with0 steps (community #211885).
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v7
       - name: swift test (RavenHubCore)

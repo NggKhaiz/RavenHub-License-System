@@ -61,6 +61,18 @@ async function withBusy(btn, run) {
   }
 }
 
+// ── PLAN-MAX-HARDEN C2: single-flight refresh ──
+// Concurrent 401s share ONE refresh round-trip: without this, parallel
+// requests would race the rotating cookie (and server-side reuse
+// detection) and bounce the admin to the login screen.
+let refreshFlight = null;
+async function doRefresh() {
+  const r = await fetch(API + '/auth/refresh', { method: 'POST' });
+  if (!r.ok) return false;
+  token = (await r.json()).token;
+  return true;
+}
+
 async function api(method, path, body, retry = true) {
   const headers = { 'Content-Type': 'application/json' };
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -68,9 +80,9 @@ async function api(method, path, body, retry = true) {
     method, headers, body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (res.status === 401 && retry && path !== '/auth/login' && path !== '/auth/password') {
-    const r = await fetch(API + '/auth/refresh', { method: 'POST' });
-    if (r.ok) {
-      token = (await r.json()).token;
+    refreshFlight ||= doRefresh().finally(() => { refreshFlight = null; });
+    const ok = await refreshFlight;
+    if (ok) {
       return api(method, path, body, false);
     }
     showLogin(false);
@@ -397,7 +409,7 @@ async function loadKeys() {
         <td class="plain col-hide">${esc(k.app_slug || '–')}</td>
         <td><select class="cust-select" data-key="${k.id}" aria-label="Customer for key">${opts}</select></td>
         <td class="col-hide">${fmtDate(k.expires_at)}</td>
-        <td><span class="pill ${cls}">${label}</span>
+        <td><span class="pill ${cls}">${esc(label)}</span>
           <select class="cust-select" data-key-status="${k.id}" aria-label="Key status">
             ${['active', 'suspended', 'revoked'].map((st) => `<option ${st === k.status ? 'selected' : ''}>${st}</option>`).join('')}
           </select>

@@ -107,7 +107,13 @@ export function printExpr(e, prec = 0) {
     case 'Nil': return 'nil';
     case 'True': return 'true';
     case 'False': return 'false';
-    case 'Number': return e.raw !== undefined ? e.raw : String(e.value);
+    case 'Number':
+      // PLAN-MAX-HARDEN A2: const.js marks eligible literals `_hex` →
+      // print radix-16 (integer on every target: 5.1/5.3/LuaJIT/Luau).
+      if (e._hex && Number.isInteger(e.value) && e.value > 0 && e.value <= 0xffffff) {
+        return '0x' + e.value.toString(16);
+      }
+      return e.raw !== undefined ? e.raw : String(e.value);
     case 'String': return quoteString(e.value, !!e._ct); // _ct = raw byte string (ciphertext)
     case 'Vararg': return '...';
     case 'Name': return e.name;

@@ -3,16 +3,40 @@
  * login (password + optional TOTP), rotating refresh, TOTP enrollment.
  */
 import express from 'express';
+import { rateLimit } from 'express-rate-limit';
 import {
   hashPassword, verifyPassword, signJWT,
   newRefreshToken, sha256hex,
-  totpSecret, totpVerify, totpOtpauth,
+  totpSecret, totpVerify, totpClaim, totpOtpauth,
 } from '../services/auth.js';
 import { readCookie, makeRefreshCookie, REFRESH_COOKIE, requireJWT, deriveSignSecret } from '../middleware/index.js';
 import { RavenError } from '../../../packages/core/src/errors.js';
 
 export function authRoutes({ config, db, audit, rateAuth }) {
   const r = express.Router();
+  // ── PLAN-MAX-HARDEN B3: per-username login throttle ──
+  // The IP limiter (rateAuth) runs above; this binds sustained attempts to
+  // ONE account even when the attacker rotates source IPs. Conservative
+  // budget: 10 failures / 10 minutes / username (scrypt makes each attempt
+  // CPU-expensive anyway). Success clears the counter.
+  const loginFails = new Map(); // username → { n, start, audited }
+  const LOGIN_FAIL_MAX = 10;
+  const LOGIN_FAIL_WIN_MS = 10 * 60 * 1000;
+  const noteLoginFail = (uname) => {
+    if (!uname) return;
+    const now = Date.now();
+    let rec = loginFails.get(uname);
+    if (!rec || now - rec.start >= LOGIN_FAIL_WIN_MS) {
+      rec = { n: 0, start: now, audited: false };
+      loginFails.set(uname, rec);
+    }
+    rec.n += 1;
+    if (rec.n >= LOGIN_FAIL_MAX && !rec.audited) {
+      rec.audited = true;
+      audit.record(uname, 'auth.login-throttled', uname);
+    }
+  };
+
   const q = {
     countAdmins: db.prepare('SELECT COUNT(*) AS n FROM admins'),
     getAdmin: db.prepare('SELECT * FROM admins WHERE username = ?'),
@@ -50,6 +74,19 @@ export function authRoutes({ config, db, audit, rateAuth }) {
     }
     next();
   });
+  // Modeled rate limiter (express-rate-limit — CodeQL CWE-770 model, same
+  // pattern as dav.js): the custom bucket above is invisible to
+  // package-based analysis, so this recognized layer runs in lockstep —
+  // same window, same per-IP budget (rateAuthPerMin) → same trip point,
+  // JSON RATE_LIMITED shape preserved. B3's per-username throttle stacks
+  // on top of both.
+  r.use(rateLimit({
+    windowMs: 60_000,
+    limit: config.limits.rateAuthPerMin,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    handler: (_req, res) => res.status(429).json({ error: 'RATE_LIMITED' }),
+  }));
 
   // ── bootstrap: ONLY when zero admins exist ─────────────────────
   r.post('/bootstrap', express.json({ limit: '8kb' }), (req, res) => {
@@ -80,23 +117,43 @@ export function authRoutes({ config, db, audit, rateAuth }) {
   // ── login ───────────────────────────────────────────────────────
   r.post('/login', express.json({ limit: '8kb' }), (req, res) => {
     const { username, password, totp } = req.body || {};
-    const admin = typeof username === 'string' ? q.getAdmin.get(username) : null;
+    const uname = typeof username === 'string' ? username : '';
+    const nowL = Date.now();
+    // B3 throttle check — BEFORE scrypt (cheap reject under sustained attack)
+    if (uname) {
+      if (loginFails.size >= 500) {
+        for (const [k, rec] of loginFails) if (nowL - rec.start >= LOGIN_FAIL_WIN_MS) loginFails.delete(k);
+      }
+      const rec = loginFails.get(uname);
+      if (rec && rec.n >= LOGIN_FAIL_MAX && nowL - rec.start < LOGIN_FAIL_WIN_MS) {
+        res.setHeader('Retry-After', String(Math.ceil((rec.start + LOGIN_FAIL_WIN_MS - nowL) / 1000)));
+        res.status(429).json({ error: 'RATE_LIMITED' });
+        return;
+      }
+    }
+    const admin = uname ? q.getAdmin.get(uname) : null;
     // constant-ish path: always run a verify (dummy hash if missing user)
     const stored = admin?.password_hash ||
       'scrypt$16384$8$1$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==';
     const okPass = verifyPassword(String(password || ''), stored, config.sessionPepper);
     if (!admin || !okPass) {
-      audit.record(username || 'unknown', 'auth.login-fail', '');
+      noteLoginFail(uname);
+      audit.record(uname || 'unknown', 'auth.login-fail', '');
       res.status(401).json({ error: 'UNAUTHORIZED' });
       return;
     }
     if (admin.totp_enabled) {
-      if (!totpVerify(admin.totp_secret, String(totp || ''))) {
+      // B1: single-use claim — a code replayed inside the same timestep
+      // (stolen from a shoulder-surf / logs) is rejected exactly like a
+      // wrong code; the client cannot tell replay detection apart.
+      if (!totpClaim(admin.totp_secret, String(totp || ''), `login:${admin.username}`)) {
+        noteLoginFail(uname);
         audit.record(admin.username, 'auth.login-totp-fail', '');
         res.status(401).json({ error: 'TOTP_REQUIRED' });
         return;
       }
     }
+    loginFails.delete(uname); // authenticated — clear fail history
     // atomic pair: session row + audit row commit together
     const token = db.tx(() => {
       const t = issueSession(admin.username, res);
@@ -113,7 +170,18 @@ export function authRoutes({ config, db, audit, rateAuth }) {
     const hash = sha256hex(raw);
     const row = q.getRefresh.get(hash);
     const now = Date.now();
-    if (!row || row.revoked || row.expires_at <= now) {
+    if (!row || row.expires_at <= now) {
+      res.status(401).json({ error: 'UNAUTHORIZED' });
+      return;
+    }
+    if (row.revoked) {
+      // B2: reuse of an already-rotated token = theft signal (OAuth-style
+      // refresh-token reuse detection). Kill EVERY live session for this
+      // account — the legitimate holder is forced to re-authenticate, the
+      // attacker loses all footholds. Audit carries the username only
+      // (audit.js contract: no raw IPs in the chain).
+      q.revokeAll.run(row.username);
+      audit.record(row.username, 'auth.refresh-reuse', row.username);
       res.status(401).json({ error: 'UNAUTHORIZED' });
       return;
     }

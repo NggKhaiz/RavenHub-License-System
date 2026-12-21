@@ -116,19 +116,48 @@ export function totpNow(secret, timeStep = 30, t = Date.now()) {
 
 /** Verify with ±1 window. Constant-time comparison per candidate. Fail-closed. */
 export function totpVerify(secret, code, { window = 1, timeStep = 30 } = {}) {
-  if (typeof code !== 'string' || !/^\d{6}$/.test(code)) return false;
+  return totpMatchCounter(secret, code, { window, timeStep }) !== null;
+}
+
+/** Internal: return the matched timestep counter (or null). No early exit. */
+function totpMatchCounter(secret, code, { window = 1, timeStep = 30 } = {}) {
+  if (typeof code !== 'string' || !/^\d{6}$/.test(code)) return null;
   try {
     const t = Date.now();
-    let ok = false;
+    let matched = null;
     for (let w = -window; w <= window; w++) {
-      const expect = totpNow(secret, timeStep, t + w * timeStep * 1000);
+      const at = t + w * timeStep * 1000;
+      const expect = totpNow(secret, timeStep, at);
       const a = Buffer.from(expect), b = Buffer.from(code);
-      if (a.length === b.length && crypto.timingSafeEqual(a, b)) ok = true; // no early exit
+      if (a.length === b.length && crypto.timingSafeEqual(a, b)) {
+        matched = Math.floor(at / 1000 / timeStep); // no early exit
+      }
     }
-    return ok;
+    return matched;
   } catch {
-    return false; // corrupt/invalid secret → never throw a 500 at login
+    return null; // corrupt/invalid secret → never throw a 500 at login
   }
+}
+
+// ── PLAN-MAX-HARDEN B1: TOTP replay protection (login surface) ──
+// One code = one successful LOGIN per tag per timestep. In-memory claim
+// map (single-admin process; restart clears — window is only ±30s anyway).
+// Authenticated step-up actions (setup/enable/password) keep plain
+// totpVerify: they already require a live JWT, and strict single-use there
+// would break legitimate same-window sequences for marginal gain.
+const totpClaims = new Map(); // `${tag}:${counter}` → expiresAt ms
+
+export function totpClaim(secret, code, tag, { window = 1, timeStep = 30 } = {}) {
+  const matched = totpMatchCounter(secret, code, { window, timeStep });
+  if (matched === null) return false;
+  const now = Date.now();
+  if (totpClaims.size > 512) {
+    for (const [k, exp] of totpClaims) if (exp <= now) totpClaims.delete(k);
+  }
+  const key = `${tag}:${matched}`;
+  if (totpClaims.has(key)) return false; // replayed code — consumed already
+  totpClaims.set(key, now + (window + 1.5) * timeStep * 1000);
+  return true;
 }
 
 /** otpauth:// provisioning URI */
