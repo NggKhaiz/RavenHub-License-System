@@ -101,6 +101,12 @@ export function authRoutes({ config, db, audit, rateAuth }) {
   });
 
   // ── login ───────────────────────────────────────────────────────
+  // Rate limiting on this route = router-level rateAuth (per-IP, r.use
+  // above) PLUS the per-username throttle below (B3). CodeQL's
+  // js/missing-rate-limiting only models npm limiter packages
+  // (express-rate-limit, express-brute, …) and cannot see either layer —
+  // false positive for an in-house limiter, suppressed with cause.
+  // codeql[js/missing-rate-limiting]
   r.post('/login', express.json({ limit: '8kb' }), (req, res) => {
     const { username, password, totp } = req.body || {};
     const uname = typeof username === 'string' ? username : '';

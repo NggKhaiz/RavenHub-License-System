@@ -72,11 +72,20 @@ func TestDualWindowRejectsTamperedChk(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	bad := chk[:7] + "0"
-	if len(chk) == 8 {
-		bad = "0" + chk[1:]
+	// Flip the LAST char to a value guaranteed different. The old
+	// `chk[:7] + "0"` produced bad == chk whenever chk already ended in '0'
+	// (1/16 for hex) — the "tampered" checksum then verified and the test
+	// flaked (observed on PR57 CI; PR56 passed by luck).
+	bad := []byte(chk)
+	if len(bad) == 0 {
+		t.Fatal("empty checksum")
 	}
-	if VerifyChecksumDual("FF", body, bad, salt, nil, 1) {
+	if bad[len(bad)-1] == '0' {
+		bad[len(bad)-1] = '1'
+	} else {
+		bad[len(bad)-1] = '0'
+	}
+	if VerifyChecksumDual("FF", body, string(bad), salt, nil, 1) {
 		t.Fatal("tampered checksum must fail")
 	}
 }
