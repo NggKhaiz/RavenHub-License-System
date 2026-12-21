@@ -33,13 +33,14 @@ export default defineConfig({
       ],
       editLink: {
         baseUrl:
-          'https://github.com/NggKhaiz/RavenHub-License-System/edit/arena/9b2e8e67-ravenhub-license-system/docs-site/',
+          'https://github.com/NggKhaiz/RavenHub-License-System/edit/main/docs-site/',
       },
       sidebar: [
         {
           label: 'Start here',
           items: [
             { label: 'FOXFORGE docs', slug: 'index' },
+            { label: 'Setup guide', slug: 'setup' },
             { label: 'FF1 protocol', slug: 'protocol' },
           ],
         },

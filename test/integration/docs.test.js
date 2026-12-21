@@ -108,3 +108,54 @@ describe('public docs → GitHub Pages redirect', () => {
     assert.ok(astro.includes("site: 'https://nggkhaiz.github.io'"), 'site pinned to Pages host');
   });
 });
+
+describe('docs: SETUP, DESIGN & module READMEs', () => {
+  const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  test('docs/SETUP.md exists and covers the full first-run path', () => {
+    const t = read(path.join('docs', 'SETUP.md'));
+    for (const marker of [
+      'npm install',
+      'npm ci',
+      'npm start',
+      'npm run protect',
+      'npm test',
+      '/panel/',
+      '.env.example',
+      'docker compose',
+      'render.yaml',
+    ]) {
+      assert.ok(t.includes(marker), `SETUP must mention ${marker}`);
+    }
+    // no accidental leaks of internal paths/secrets in the setup guide
+    for (const leak of ['/server/src', 'foxforge.db', '.ffmaster', 'sessionPepper', 'process.env']) {
+      assert.ok(!t.includes(leak), `SETUP must not mention ${leak}`);
+    }
+  });
+
+  test('docs/DESIGN.md exists and pins the real design tokens', () => {
+    const t = read(path.join('docs', 'DESIGN.md'));
+    for (const token of ['--m-mauve', '#cba6f7', '--m-peach', '#fab387', '--m-red', '#f38ba8', 'Catppuccin Mocha']) {
+      assert.ok(t.includes(token), `DESIGN must pin ${token}`);
+    }
+  });
+
+  test('every module ships a README with a top-level heading', () => {
+    const modules = [
+      'server', 'server-go', 'bot', 'panel', 'studio', 'ios', 'docs-site', 'ascii',
+      'packages/core', 'packages/engines', 'packages/sdk-node', 'packages/sdk-lua', 'packages/cli',
+    ];
+    for (const m of modules) {
+      const t = read(path.join(m, 'README.md'));
+      assert.ok(t.startsWith('# '), `${m}/README.md must start with a heading`);
+      assert.ok(t.length > 400, `${m}/README.md looks too thin (${t.length} bytes)`);
+    }
+  });
+
+  test('root README links the setup guide and the docs index', () => {
+    const t = read('README.md');
+    assert.ok(t.includes('docs/SETUP.md'), 'README links SETUP');
+    assert.ok(t.includes('docs/DESIGN.md'), 'README links DESIGN');
+    assert.ok(t.includes('Tài liệu'), 'README has a docs section');
+  });
+});

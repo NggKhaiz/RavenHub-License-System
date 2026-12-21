@@ -1,9 +1,19 @@
 # FOXFORGE — Multi-Language License & Source-Protection System
 
+[![CI](https://github.com/NggKhaiz/RavenHub-License-System/actions/workflows/ci.yml/badge.svg)](https://github.com/NggKhaiz/RavenHub-License-System/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/NggKhaiz/RavenHub-License-System/actions/workflows/codeql.yml/badge.svg)](https://github.com/NggKhaiz/RavenHub-License-System/actions/workflows/codeql.yml)
+[![Release](https://github.com/NggKhaiz/RavenHub-License-System/actions/workflows/release.yml/badge.svg)](https://github.com/NggKhaiz/RavenHub-License-System/releases)
+[![Docs](https://github.com/NggKhaiz/RavenHub-License-System/actions/workflows/pages.yml/badge.svg)](https://nggkhaiz.github.io/RavenHub-License-System/)
+
 > **Rèn giáp cho code của bạn** — obfuscate + nhúng key system + tự vận hành trên
 > hạ tầng **0đ**. Protocol **FF1** · CLI `foxforge` · Runtime Bun primary, Node ≥20 floor.
 >
 > Nguyên tắc: **Bảo mật tối đa → Không bao giờ quá tải → 0đ hạ tầng → Tiện lợi**
+
+**Mục lục**: [Đây là gì?](#đây-là-gì) · [Trạng thái](#trạng-thái--p0--p7-hoàn-tất) ·
+[Quickstart](#quickstart) · [Tài liệu](#-tài-liệu) · [Triển khai](#triển-khái-0đ) ·
+[Studio](#-local-studio--obfuscate-local-source-không-rời-máy) · [Bot](#-telegram-bot-quản-lý-qua-chat) ·
+[Bảo mật](#bảo-mật) · [Repo](#repo)
 
 ## 🖥 ASCII design studio (mới)
 
@@ -32,9 +42,26 @@ Dịch vụ **một người vận hành** (self-host, free forever): developer 
    key, không stacking) · **6 claim/ph/IP** · audit `key.claim` · thu hồi
    bất cứ lúc nào — chi phí owner ≈ 0, hết hạn tự funnel sang key trả phí
 
-📄 Kế hoạch & bằng chứng benchmark: [`docs/REBUILD-PLAN.md`](docs/REBUILD-PLAN.md)
-🔐 Threat model + 12 lớp hardening: [`SECURITY.md`](SECURITY.md)
-📘 Docs (Starlight → GitHub Pages): `https://nggkhaiz.github.io/RavenHub-License-System/` · trong app: `/docs/`
+## 📚 Tài liệu
+
+| Bạn cần | Đọc |
+|---|---|
+| **Setup từ0 → chạy đủ mọi thứ** | [`docs/SETUP.md`](docs/SETUP.md) |
+| Design system + kiến trúc | [`docs/DESIGN.md`](docs/DESIGN.md) |
+| Deploy Render/Docker | [`docs/DEPLOY.md`](docs/DEPLOY.md) |
+| Hosting free (không thẻ) | [`docs/HOSTING.md`](docs/HOSTING.md) |
+| Runbook monitor/backup | [`docs/OPERATIONS.md`](docs/OPERATIONS.md) |
+| Bot · iOS | [`docs/BOT.md`](docs/BOT.md) · [`docs/IOS.md`](docs/IOS.md) |
+| Threat model + hardening | [`SECURITY.md`](SECURITY.md) |
+| Kế hoạch & benchmark evidence | [`docs/REBUILD-PLAN.md`](docs/REBUILD-PLAN.md) |
+| Public docs (API · SDK · protocol) | `https://nggkhaiz.github.io/RavenHub-License-System/` · trong app: `/docs/` |
+
+Mỗi module có README riêng: [`server/`](server/README.md) ·
+[`server-go/`](server-go/README.md) · [`packages/core`](packages/core/README.md) ·
+[`packages/engines`](packages/engines/README.md) · [`cli`](packages/cli/README.md) ·
+[`sdk-node`](packages/sdk-node/README.md) · [`sdk-lua`](packages/sdk-lua/README.md) ·
+[`bot/`](bot/README.md) · [`panel/`](panel/README.md) · [`studio/`](studio/README.md) ·
+[`ios/`](ios/README.md) · [`docs-site/`](docs-site/README.md) · [`ascii/`](ascii/README.md)
 
 ## Trạng thái — P0 → P7 hoàn tất
 
@@ -68,6 +95,8 @@ Load test thật: **API p95 ≤5ms · RSS ≤105–116MB · build không bao gi�
 | **Rust** | ✅ CFG obfuscation (cargo) | ✅ gate | ✅ (cần `cargo`) | fail-closed `os.Exit(3)` |
 
 ## Quickstart
+
+Toàn bộ **setup + cấu hình + tour + gates** → [`docs/SETUP.md`](docs/SETUP.md).
 
 ```bash
 npm install
@@ -186,8 +215,11 @@ Chi tiết → [`docs/BOT.md`](docs/BOT.md).
 
 ## Repo
 
-- `server/` — central/node service (Express, SQLite WAL, FF1 routes)
-- `packages/core|engines|sdk-node|sdk-lua|cli` — crypto, 4 engine, SDK, CLI
-- `panel/` — web admin (Catppuccin Mocha)
+- `server/` — central/node service (Express, SQLite WAL, FF1 routes) → [`README`](server/README.md)
+- `server-go/` — Go rewrite (giữ tên module) → [`README`](server-go/README.md)
+- `packages/core|engines|sdk-node|sdk-lua|cli` — crypto, 4 engine, SDK, CLI → README từng gói
+- `panel/` — web admin (Catppuccin Mocha) → [`README`](panel/README.md)
+- `studio/` · `ascii/` · `bot/` · `ios/` — local studio, terminal studio, bot, Swift SDK → README riêng
 - `test/` — unit · integration · **load (budget)** · **fuzz (seeded)** · **bench** · pen
-- `docs/REBUILD-PLAN.md` — kế hoạch v2 (P0–P7, evidence-based)
+- `docs/` — SETUP · DESIGN · DEPLOY · HOSTING · OPERATIONS · roadmap/evidence
+- `docs-site/` — Starlight public docs → [`README`](docs-site/README.md)
